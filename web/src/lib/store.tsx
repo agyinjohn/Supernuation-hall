@@ -1,0 +1,583 @@
+"use client";
+
+/**
+ * Demo store. Holds hall state in the browser (localStorage) and exposes the
+ * actions the screens need. Each action maps to one future API call; swap the
+ * bodies for fetches to the Spring Boot backend when it is ready.
+ */
+import {
+  createContext,
+  use,
+  useCallback,
+  useEffect,
+  useMemo,
+  useState,
+  type ReactNode,
+} from "react";
+import { buildIndexes, isFull, type Indexes } from "./derive";
+import { ROLE_TEMPLATES, ROLE_LABEL } from "./roles";
+import { createSeed } from "./seed";
+import type {
+  AuditEntry,
+  Block,
+  GenderRule,
+  Group,
+  HallState,
+  Level,
+  PaymentChannel,
+  Room,
+  RoomManualStatus,
+  RoomType,
+  Staff,
+  StaffRole,
+} from "./types";
+import { ghs } from "./format";
+
+const STORAGE_KEY = "superannuation-hall-demo-v1";
+
+type Result = { ok: true; message?: string } | { ok: false; error: string };
+const ok = (message?: string): Result => ({ ok: true, message });
+const fail = (error: string): Result => ({ ok: false, error });
+
+function load(): HallState {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (raw) return JSON.parse(raw) as HallState;
+  } catch {
+    /* fall through to a fresh seed */
+  }
+  return createSeed(Date.now());
+}
+
+/** A mutable cell outside React state, for actions to read the latest state. */
+function box<T>(initial: T) {
+  let value = initial;
+  return { get: () => value, set: (v: T) => void (value = v) };
+}
+
+function randomCode(len = 6) {
+  const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+  return Array.from({ length: len }, () => chars[Math.floor(Math.random() * chars.length)]).join("");
+}
+
+interface Store {
+  state: HallState;
+  ix: Indexes;
+  now: number;
+  staff?: Staff;
+  actions: ReturnType<typeof makeActions>;
+}
+
+const StoreContext = createContext<Store | null>(null);
+
+export function useStore() {
+  const s = use(StoreContext);
+  if (!s) throw new Error("useStore must be used inside <StoreProvider>");
+  return s;
+}
+
+/** Ticks every second; drives countdowns and hold expiry. Browser only. */
+function useNow(intervalMs = 1000) {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const t = setInterval(() => setNow(Date.now()), intervalMs);
+    return () => clearInterval(t);
+  }, [intervalMs]);
+  return now;
+}
+
+/** Must render in the browser only (see ClientOnly). */
+export function StoreProvider({ children }: { children: ReactNode }) {
+  const [state, setState] = useState<HallState>(load);
+  const now = useNow();
+  // Latest committed state, read by actions to validate before updating.
+  const [latest] = useState(() => box(state));
+
+  useEffect(() => {
+    latest.set(state);
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+  }, [state, latest]);
+
+  // Keep tabs in sync (student portal in one tab, admin in another).
+  useEffect(() => {
+    const onStorage = (e: StorageEvent) => {
+      if (e.key === STORAGE_KEY && e.newValue) setState(JSON.parse(e.newValue));
+    };
+    window.addEventListener("storage", onStorage);
+    return () => window.removeEventListener("storage", onStorage);
+  }, []);
+
+  const update = useCallback((fn: (draft: HallState) => void) => {
+    setState((prev) => {
+      const next = structuredClone(prev);
+      fn(next);
+      latest.set(next);
+      return next;
+    });
+  }, [latest]);
+
+  const ix = useMemo(() => buildIndexes(state, now), [state, now]);
+  const staff = state.staff.find((x) => x.id === state.staffSession);
+  const actions = useMemo(() => makeActions(update, latest.get), [update, latest]);
+
+  const value = useMemo(() => ({ state, ix, now, staff, actions }), [state, ix, now, staff, actions]);
+  return <StoreContext value={value}>{children}</StoreContext>;
+}
+
+function makeActions(update: (fn: (d: HallState) => void) => void, get: () => HallState) {
+  const actorOf = (d: HallState) => d.staff.find((x) => x.id === d.staffSession);
+
+  const log = (d: HallState, action: string, target: string, reason?: string) => {
+    const actor = actorOf(d);
+    const entry: AuditEntry = {
+      id: `au-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      at: Date.now(),
+      actor: actor?.name ?? "System",
+      role: actor?.role ?? "system",
+      action,
+      target,
+      reason,
+    };
+    d.audit.unshift(entry);
+  };
+
+  const myGroup = (d: HallState) =>
+    d.groups.find((g) => g.members.some((m) => m.studentId === d.studentSession && m.state === "accepted"));
+
+  return {
+    resetDemo() {
+      localStorage.removeItem(STORAGE_KEY);
+      update((d) => Object.assign(d, createSeed(Date.now())));
+    },
+
+    /* ---------- Staff session ---------- */
+    staffSignIn(staffId: string) {
+      update((d) => {
+        d.staffSession = staffId;
+        const s = d.staff.find((x) => x.id === staffId);
+        if (s) s.lastActiveAt = Date.now();
+      });
+    },
+    staffSignOut() {
+      update((d) => void (d.staffSession = undefined));
+    },
+
+    /* ---------- Accommodation ---------- */
+    addBlock(input: { code: string; name: string; floors: number; gender: GenderRule }): Result {
+      const s = get();
+      const code = input.code.trim().toUpperCase();
+      if (!code) return fail("Enter a block code.");
+      if (s.blocks.some((b) => b.code === code)) return fail(`Block ${code} already exists.`);
+      if (input.floors < 1 || input.floors > 20) return fail("Floors must be between 1 and 20.");
+      update((d) => {
+        d.blocks.push({ id: code, code, name: input.name.trim() || `Block ${code}`, floors: input.floors, gender: input.gender } satisfies Block);
+        log(d, "Added block", `${code} (${input.floors} floors)`);
+      });
+      return ok(`Block ${code} added.`);
+    },
+
+    addRooms(rows: Omit<Room, "id" | "manualStatus">[]): Result {
+      const s = get();
+      const existing = new Set(s.rooms.map((r) => r.number));
+      for (const row of rows) {
+        if (existing.has(row.number)) return fail(`Room ${row.number} already exists.`);
+        existing.add(row.number);
+      }
+      update((d) => {
+        for (const row of rows) d.rooms.push({ ...row, id: row.number, manualStatus: "open" });
+        log(d, rows.length === 1 ? "Added room" : "Imported rooms", rows.length === 1 ? rows[0].number : `${rows.length} rooms`);
+      });
+      return ok(rows.length === 1 ? `Room ${rows[0].number} added.` : `${rows.length} rooms imported.`);
+    },
+
+    setRoomStatus(roomId: string, status: RoomManualStatus, note: string): Result {
+      const s = get();
+      const ix = buildIndexes(s, Date.now());
+      if (status !== "open" && ix.groupByRoom.has(roomId)) {
+        return fail("A group already has this room. Move the group first.");
+      }
+      if (status !== "open" && !note.trim()) return fail("Give a reason.");
+      update((d) => {
+        const room = d.rooms.find((r) => r.id === roomId)!;
+        room.manualStatus = status;
+        room.statusNote = status === "open" ? undefined : note.trim();
+        // A reserved or maintenance room loses any hold on it.
+        if (status !== "open") d.groups.forEach((g) => g.hold?.roomId === roomId && delete g.hold);
+        const label = status === "open" ? "Made room available" : status === "reserved" ? "Reserved room" : "Marked room under maintenance";
+        log(d, label, roomId, note.trim() || undefined);
+      });
+      return ok();
+    },
+
+    /** Marks listed IDs eligible. Unknown IDs are reported back, not created. */
+    importEligible(ids: string[]): Result {
+      const s = get();
+      const known = new Set(s.students.map((x) => x.id));
+      const found = ids.filter((id) => known.has(id));
+      if (!found.length) return fail("None of these student IDs are in the student records.");
+      update((d) => {
+        const set = new Set(found);
+        d.students.forEach((x) => set.has(x.id) && (x.eligible = true));
+        log(d, "Imported eligible-student list", `${found.length} students`);
+      });
+      return ok(`${found.length} students marked eligible.`);
+    },
+
+    /* ---------- Fees & deadline ---------- */
+    setFees(fees: Record<RoomType, number>, paymentDeadline: number): Result {
+      if (Object.values(fees).some((f) => !(f > 0))) return fail("Every fee must be more than zero.");
+      if (paymentDeadline <= get().window.closesAt) return fail("The payment deadline must be after the pairing window closes.");
+      update((d) => {
+        d.settings.fees = fees;
+        d.settings.paymentDeadline = paymentDeadline;
+        log(d, "Updated fees and deadline", ([1, 2, 3, 4] as RoomType[]).map((t) => `${t} in 1 ${ghs(fees[t])}`).join(" · "));
+      });
+      return ok("Fees and deadline saved.");
+    },
+
+    /* ---------- Pairing window ---------- */
+    saveWindow(input: { opensAt: number; closesAt: number; levels: Level[]; blocks: string[] }): Result {
+      if (!(input.closesAt > input.opensAt)) return fail("Closing time must be after opening time.");
+      update((d) => {
+        const actor = actorOf(d)?.name ?? "System";
+        Object.assign(d.window, input, { closedEarly: false });
+        const scope = `${input.levels.length ? input.levels.map((l) => `Level ${l}`).join(", ") : "All levels"}; ${input.blocks.length ? input.blocks.map((b) => `Block ${b}`).join(", ") : "all blocks"}`;
+        d.window.history.unshift({ at: Date.now(), actor, type: "edited", detail: `Window updated (${scope})` });
+        log(d, "Updated pairing window", scope);
+      });
+      return ok("Window saved.");
+    },
+    extendWindow(hours: number, reason: string): Result {
+      if (!reason.trim()) return fail("Give a reason for the extension.");
+      update((d) => {
+        const actor = actorOf(d)?.name ?? "System";
+        const base = d.window.closedEarly ? Date.now() : Math.max(d.window.closesAt, Date.now());
+        d.window.closesAt = base + hours * 3_600_000;
+        d.window.closedEarly = false;
+        d.window.extended = true;
+        d.window.history.unshift({ at: Date.now(), actor, type: "extended", detail: `Extended by ${hours}h: ${reason.trim()}` });
+        log(d, "Extended pairing window", `+${hours} hours`, reason.trim());
+      });
+      return ok(`Window extended by ${hours} hours.`);
+    },
+    closeWindow(reason: string): Result {
+      if (!reason.trim()) return fail("Give a reason for closing early.");
+      update((d) => {
+        const actor = actorOf(d)?.name ?? "System";
+        d.window.closedEarly = true;
+        d.window.closesAt = Date.now();
+        d.groups.forEach((g) => delete g.hold);
+        d.window.history.unshift({ at: Date.now(), actor, type: "closed", detail: `Closed early: ${reason.trim()}` });
+        log(d, "Closed pairing window early", "Pairing window", reason.trim());
+      });
+      return ok("Pairing window closed.");
+    },
+
+    /* ---------- Payments ---------- */
+    recordManualPayment(input: { studentId: string; amount: number; channel: Extract<PaymentChannel, "bank" | "manual">; reference: string; note: string }): Result {
+      const s = get();
+      if (!s.students.some((x) => x.id === input.studentId)) return fail("No student with that ID.");
+      if (!(input.amount > 0)) return fail("Enter an amount.");
+      if (!input.reference.trim()) return fail("Enter the bank or slip reference.");
+      if (s.payments.some((p) => p.reference.toLowerCase() === input.reference.trim().toLowerCase())) {
+        return fail("This reference has already been recorded.");
+      }
+      update((d) => {
+        const n = d.payments.length + 1;
+        d.payments.unshift({
+          id: `pay-m${Date.now()}`,
+          reference: input.reference.trim(),
+          receiptNo: `SH-2627-M${String(n).padStart(5, "0")}`,
+          studentId: input.studentId,
+          amount: input.amount,
+          channel: input.channel,
+          status: "success",
+          createdAt: Date.now(),
+          recordedBy: actorOf(d)?.name,
+          note: input.note.trim() || undefined,
+        });
+        log(d, `Recorded ${input.channel} payment`, `Student ${input.studentId} · ${ghs(input.amount)}`, input.note.trim() || input.reference.trim());
+      });
+      return ok("Payment recorded. The student's bed is now secured.");
+    },
+
+    /* ---------- Overrides (RA-19) ---------- */
+    moveStudent(studentId: string, targetRoomId: string, reason: string): Result {
+      const s = get();
+      const ix = buildIndexes(s, Date.now());
+      if (!reason.trim()) return fail("A reason is required for every override.");
+      const st = ix.studentById.get(studentId);
+      const room = ix.roomById.get(targetRoomId);
+      if (!st || !room) return fail("Student or room not found.");
+      if (room.manualStatus !== "open") return fail("That room is reserved or under maintenance.");
+      if (room.gender !== "mixed" && room.gender !== st.gender) return fail("That room is for a different gender.");
+      const target = ix.groupByRoom.get(targetRoomId);
+      if (target && target.members.filter((m) => m.state === "accepted").length >= room.type) return fail("That room is full.");
+      if (ix.holdByRoom.has(targetRoomId)) return fail("Another group is holding that room right now.");
+      const from = ix.groupByStudent.get(studentId)?.roomId ?? "no room";
+      update((d) => {
+        d.groups.forEach((g) => (g.members = g.members.filter((m) => m.studentId !== studentId)));
+        const tg = d.groups.find((g) => g.roomId === targetRoomId);
+        if (tg) tg.members.push({ studentId, state: "accepted", joinedAt: Date.now() });
+        else
+          d.groups.push({
+            id: `g${Date.now()}`,
+            code: `GRP-${String(d.groups.length + 1).padStart(3, "0")}`,
+            shareCode: randomCode(),
+            type: room.type,
+            leaderId: studentId,
+            members: [{ studentId, state: "accepted", joinedAt: Date.now() }],
+            roomId: targetRoomId,
+            confirmedAt: Date.now(),
+            createdAt: Date.now(),
+          });
+        d.groups = d.groups.filter((g) => g.members.length > 0);
+        d.groups.forEach((g) => {
+          if (!g.members.some((m) => m.studentId === g.leaderId)) g.leaderId = g.members[0].studentId;
+        });
+        log(d, "Moved student", `${st.name} (${studentId}): ${from} → ${targetRoomId}`, reason.trim());
+      });
+      return ok(`${st.name} moved to ${targetRoomId}.`);
+    },
+    removeFromAllocation(studentId: string, reason: string): Result {
+      if (!reason.trim()) return fail("A reason is required for every override.");
+      const st = get().students.find((x) => x.id === studentId);
+      update((d) => {
+        d.groups.forEach((g) => (g.members = g.members.filter((m) => m.studentId !== studentId)));
+        d.groups = d.groups.filter((g) => g.members.length > 0);
+        d.groups.forEach((g) => {
+          if (!g.members.some((m) => m.studentId === g.leaderId)) g.leaderId = g.members[0].studentId;
+        });
+        log(d, "Removed student from allocation", `${st?.name} (${studentId})`, reason.trim());
+      });
+      return ok("Student removed. Their bed is back in the pool.");
+    },
+
+    /* ---------- Staff ---------- */
+    saveStaff(input: Omit<Staff, "lastActiveAt" | "id"> & { id?: string }): Result {
+      const s = get();
+      if (!input.name.trim() || !input.email.includes("@")) return fail("Enter a name and a valid email.");
+      if (s.staff.some((x) => x.email === input.email && x.id !== input.id)) return fail("That email is already in use.");
+      update((d) => {
+        if (input.id) {
+          const x = d.staff.find((y) => y.id === input.id)!;
+          Object.assign(x, input);
+          log(d, "Updated staff permissions", `${x.name} · ${ROLE_LABEL[x.role]}`);
+        } else {
+          d.staff.push({ ...input, id: `st${Date.now()}`, lastActiveAt: 0 });
+          log(d, "Created staff account", `${input.name} · ${ROLE_LABEL[input.role]}`);
+        }
+      });
+      return ok(input.id ? "Staff account updated." : "Staff account created. A sign-in link has been sent.");
+    },
+    roleTemplate(role: StaffRole) {
+      return structuredClone(ROLE_TEMPLATES[role]);
+    },
+
+    /* ---------- Student portal ---------- */
+    studentSignIn(studentId: string) {
+      update((d) => void (d.studentSession = studentId));
+    },
+    studentSignOut() {
+      update((d) => void (d.studentSession = undefined));
+    },
+    registerStudent(studentId: string, phone: string): Result {
+      const s = get();
+      const st = s.students.find((x) => x.id === studentId.trim());
+      if (!st) return fail("We can't find that student ID on the hall's eligible list. Contact the hall office if you think this is wrong.");
+      if (s.settings.eligibilityListActive && !st.eligible) return fail("Your student ID is not on this year's eligible list. Contact the hall office.");
+      if (st.phone.replace(/\D/g, "").slice(-9) !== phone.replace(/\D/g, "").slice(-9)) return fail("That phone number doesn't match our records for this student ID.");
+      return ok();
+    },
+    completeRegistration(studentId: string) {
+      update((d) => {
+        const st = d.students.find((x) => x.id === studentId)!;
+        st.registered = true;
+        d.studentSession = studentId;
+      });
+    },
+
+    createGroup(type: RoomType): Result {
+      const s = get();
+      if (myGroup(s)) return fail("You are already in a group.");
+      update((d) => {
+        const id = d.studentSession!;
+        d.groups.forEach((g) => (g.members = g.members.filter((m) => !(m.studentId === id && m.state === "invited"))));
+        d.groups.push({
+          id: `g${Date.now()}`,
+          code: `GRP-${String(d.groups.length + 1).padStart(3, "0")}`,
+          shareCode: randomCode(),
+          type,
+          leaderId: id,
+          members: [{ studentId: id, state: "accepted", joinedAt: Date.now() }],
+          createdAt: Date.now(),
+        });
+      });
+      return ok(type === 1 ? "Your 1 in 1 group is ready. Choose a room." : "Group created. Invite your roommates.");
+    },
+    inviteMember(studentId: string): Result {
+      const s = get();
+      const ix = buildIndexes(s, Date.now());
+      const g = myGroup(s);
+      if (!g) return fail("Create a group first.");
+      if (g.leaderId !== s.studentSession) return fail("Only the group leader can invite.");
+      if (g.members.length >= g.type) return fail("Your group has no places left.");
+      const target = ix.studentById.get(studentId.trim());
+      const me = ix.studentById.get(s.studentSession!)!;
+      if (!target) return fail("No student with that ID.");
+      if (target.id === me.id) return fail("That's you.");
+      if (!target.registered) return fail("This student hasn't registered yet. Ask them to register first.");
+      if (target.gender !== me.gender) return fail("Room groups must be the same gender.");
+      if (!target.eligible) return fail("This student is not on the eligible list.");
+      if (ix.groupByStudent.has(target.id)) return fail("This student is already in another group.");
+      if (g.members.some((m) => m.studentId === target.id)) return fail("Already invited.");
+      update((d) => {
+        const dg = d.groups.find((x) => x.id === g.id)!;
+        dg.members.push({ studentId: target.id, state: "invited", joinedAt: Date.now() });
+      });
+      return ok(`Invitation sent to ${target.name}.`);
+    },
+    cancelInvite(studentId: string) {
+      update((d) => {
+        const g = myGroup(d);
+        if (g) g.members = g.members.filter((m) => !(m.studentId === studentId && m.state === "invited"));
+      });
+    },
+    /** Demo helper: pretend an invited friend accepted on their own phone. */
+    simulateAccept(studentId: string) {
+      update((d) => {
+        const g = myGroup(d);
+        const m = g?.members.find((x) => x.studentId === studentId);
+        if (m) m.state = "accepted";
+        if (g) d.groups.forEach((o) => o.id !== g.id && (o.members = o.members.filter((x) => !(x.studentId === studentId && x.state === "invited"))));
+      });
+    },
+    respondInvite(groupId: string, accept: boolean): Result {
+      const s = get();
+      const g = s.groups.find((x) => x.id === groupId);
+      if (!g) return fail("This invitation is no longer valid.");
+      if (accept && myGroup(s)) return fail("Leave your current group before joining another.");
+      if (accept && g.members.filter((m) => m.state === "accepted").length >= g.type) return fail("That group is already full.");
+      update((d) => {
+        const id = d.studentSession!;
+        const dg = d.groups.find((x) => x.id === groupId)!;
+        if (accept) {
+          dg.members.find((m) => m.studentId === id)!.state = "accepted";
+          d.groups.forEach((o) => o.id !== groupId && (o.members = o.members.filter((x) => !(x.studentId === id && x.state === "invited"))));
+        } else dg.members = dg.members.filter((m) => m.studentId !== id);
+      });
+      return ok(accept ? "You joined the group." : "Invitation declined.");
+    },
+    joinByShareCode(code: string): Result {
+      const s = get();
+      const g = s.groups.find((x) => x.shareCode === code.trim().toUpperCase());
+      if (!g) return fail("No group with that share code.");
+      const ix = buildIndexes(s, Date.now());
+      const me = ix.studentById.get(s.studentSession!)!;
+      const leader = ix.studentById.get(g.leaderId)!;
+      if (myGroup(s)) return fail("Leave your current group before joining another.");
+      if (leader.gender !== me.gender) return fail("Room groups must be the same gender.");
+      if (g.members.filter((m) => m.state === "accepted").length >= g.type) return fail("That group is already full.");
+      if (g.roomId) return fail("That group has already confirmed a room.");
+      update((d) => {
+        const dg = d.groups.find((x) => x.id === g.id)!;
+        dg.members = dg.members.filter((m) => m.studentId !== me.id);
+        dg.members.push({ studentId: me.id, state: "accepted", joinedAt: Date.now() });
+        d.groups.forEach((o) => o.id !== g.id && (o.members = o.members.filter((x) => !(x.studentId === me.id && x.state === "invited"))));
+      });
+      return ok(`You joined ${leader.name}'s group.`);
+    },
+    leaveGroup(): Result {
+      const s = get();
+      const ix = buildIndexes(s, Date.now());
+      const g = myGroup(s);
+      if (!g) return fail("You are not in a group.");
+      if (g.members.some((m) => m.state === "accepted" && (ix.paymentsByStudent.get(m.studentId) ?? []).some((p) => p.status === "success"))) {
+        return fail("Someone in your group has paid, so you can't leave in the app. Contact the hall office.");
+      }
+      update((d) => {
+        const id = d.studentSession!;
+        const dg = d.groups.find((x) => x.id === g.id)!;
+        dg.members = dg.members.filter((m) => m.studentId !== id);
+        if (!dg.members.some((m) => m.state === "accepted")) d.groups = d.groups.filter((x) => x.id !== g.id);
+        else if (dg.leaderId === id) dg.leaderId = dg.members.find((m) => m.state === "accepted")!.studentId;
+      });
+      return ok("You left the group.");
+    },
+
+    holdRoom(roomId: string): Result {
+      const s = get();
+      const now = Date.now();
+      const ix = buildIndexes(s, now);
+      const g = myGroup(s);
+      if (!g) return fail("Create or join a group first.");
+      if (g.leaderId !== s.studentSession) return fail("Only the group leader can choose a room.");
+      if (!isFull(g)) return fail("Your group must be full before choosing a room.");
+      const holder = ix.holdByRoom.get(roomId);
+      if ((holder && holder.id !== g.id) || ix.groupByRoom.has(roomId)) return fail("Sorry, another group just took this room. Pick another one.");
+      update((d) => {
+        const dg = d.groups.find((x) => x.id === g.id)!;
+        dg.hold = { roomId, expiresAt: now + d.settings.holdMinutes * 60_000 };
+      });
+      return ok();
+    },
+    releaseHold() {
+      update((d) => {
+        const g = myGroup(d);
+        if (g) delete g.hold;
+      });
+    },
+    confirmRoom(): Result {
+      const s = get();
+      const g = myGroup(s);
+      if (!g?.hold) return fail("No room is being held.");
+      if (g.hold.expiresAt < Date.now()) return fail("Your hold expired and the room was released. Choose again.");
+      update((d) => {
+        const dg = d.groups.find((x) => x.id === g.id)!;
+        dg.roomId = dg.hold!.roomId;
+        dg.confirmedAt = Date.now();
+        delete dg.hold;
+      });
+      return ok("Room confirmed. Each member must now pay to secure their bed.");
+    },
+
+    /**
+     * Starts a gateway payment. In production the bed is secured only when the
+     * gateway's webhook is verified by the server (TR-11); here we simulate it.
+     */
+    startPayment(channel: Extract<PaymentChannel, "momo" | "card">, simulateFailure: boolean): string {
+      const id = `pay-${Date.now()}`;
+      update((d) => {
+        const sid = d.studentSession!;
+        const g = myGroup(d)!;
+        d.payments.unshift({
+          id,
+          reference: `PSK-${randomCode(8)}`,
+          studentId: sid,
+          amount: d.settings.fees[g.type],
+          channel,
+          status: "pending",
+          createdAt: Date.now(),
+        });
+      });
+      setTimeout(() => {
+        update((d) => {
+          const p = d.payments.find((x) => x.id === id);
+          if (!p || p.status !== "pending") return;
+          p.status = simulateFailure ? "failed" : "success";
+          if (!simulateFailure) p.receiptNo = `SH-2627-${String(d.payments.length).padStart(5, "0")}`;
+        });
+      }, 3500);
+      return id;
+    },
+    cancelPayment(paymentId: string) {
+      update((d) => {
+        const p = d.payments.find((x) => x.id === paymentId);
+        if (p && p.status === "pending") p.status = "failed";
+      });
+    },
+  };
+}
+
+export type Actions = ReturnType<typeof makeActions>;
+export type { Group };

@@ -1,0 +1,71 @@
+"use client";
+
+import { useRouter } from "next/navigation";
+import { LogOut, RotateCcw } from "lucide-react";
+import { useMe } from "@/components/student/use-me";
+import { Button, Card } from "@/components/ui/primitives";
+import { PaymentStatusBadge, StudentStatusBadge } from "@/components/ui/status";
+import { CHANNEL_LABEL, fmtDateTime, ghs } from "@/lib/format";
+
+export default function Profile() {
+  const { me, status, payments, actions } = useMe();
+  const router = useRouter();
+  return (
+    <div className="space-y-4">
+      <Card className="p-5 text-center">
+        <span className="mx-auto grid size-16 place-items-center rounded-full bg-primary-soft text-xl font-semibold text-primary">
+          {me.name.split(" ").map((p) => p[0]).slice(0, 2).join("")}
+        </span>
+        <h1 className="mt-3 text-lg font-semibold">{me.name}</h1>
+        <p className="text-sm text-text-secondary">{me.id}</p>
+        <div className="mt-2"><StudentStatusBadge status={status} /></div>
+      </Card>
+
+      <Card className="p-5">
+        <h2 className="mb-3 text-sm font-semibold">My details</h2>
+        <dl className="space-y-2.5 text-sm">
+          {[
+            ["Phone", me.phone],
+            ["Email", me.email],
+            ["Programme", me.programme],
+            ["Level", String(me.level)],
+          ].map(([k, v]) => (
+            <div key={k} className="flex justify-between gap-4">
+              <dt className="text-text-secondary">{k}</dt>
+              <dd className="text-right">{v}</dd>
+            </div>
+          ))}
+        </dl>
+        <p className="mt-3 text-xs text-text-secondary">These come from your university record. Contact the hall office to correct them.</p>
+      </Card>
+
+      <section>
+        <h2 className="mb-2 text-sm font-semibold">Receipts</h2>
+        {payments.length === 0 ? (
+          <p className="rounded-xl border border-border bg-surface px-4 py-4 text-sm text-text-secondary">No payments yet.</p>
+        ) : (
+          <ul className="divide-y divide-border rounded-xl border border-border bg-surface">
+            {payments.map((p) => (
+              <li key={p.id} className="flex items-center justify-between gap-3 px-4 py-3 text-sm">
+                <span>
+                  <span className="font-medium tabular">{ghs(p.amount)}</span> · {CHANNEL_LABEL[p.channel]}
+                  <span className="block text-xs text-text-secondary">{fmtDateTime(p.createdAt)}{p.receiptNo ? ` · ${p.receiptNo}` : ""}</span>
+                </span>
+                <PaymentStatusBadge status={p.status} />
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+
+      <div className="space-y-2 pt-2">
+        <Button variant="secondary" className="w-full" icon={<LogOut className="size-4" aria-hidden />} onClick={() => { actions.studentSignOut(); router.replace("/student/login"); }}>
+          Sign out
+        </Button>
+        <Button variant="ghost" className="w-full" icon={<RotateCcw className="size-4" aria-hidden />} onClick={() => { actions.resetDemo(); router.replace("/student/login"); }}>
+          Reset demo data
+        </Button>
+      </div>
+    </div>
+  );
+}
