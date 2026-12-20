@@ -29,7 +29,7 @@ export default function StaffPage() {
     <>
       <PageHeader
         title="Staff & permissions"
-        description="Each officer sees only the modules, actions and blocks assigned here (RA-18). The server enforces the same rules."
+        description="Each officer sees only the modules, actions and blocks assigned here. The server enforces the same rules."
         actions={canEdit && <Button icon={<Plus className="size-4" aria-hidden />} onClick={() => setEditing("new")}>Add staff</Button>}
       />
       <Card>

@@ -8,8 +8,6 @@ import {
   CheckCircle2,
   Clock,
   DoorOpen,
-  Gauge,
-  Radio,
   ShieldCheck,
   Shuffle,
   Users,
@@ -21,8 +19,8 @@ import { BarList, ColumnChart } from "@/components/admin/charts";
 import { Kpi } from "@/components/admin/kpi";
 import { RoomDrawer } from "@/components/admin/room-drawer";
 import { RoomLegend, RoomMap } from "@/components/admin/room-map";
-import { Button, Card, CardHeader, PageHeader, Select, cx } from "@/components/ui/primitives";
-import { acceptedMembers, hasPaid, isFull, roomStatus, totals, windowState } from "@/lib/derive";
+import { Button, Card, CardHeader, PageHeader, Segmented, Select, cx } from "@/components/ui/primitives";
+import { acceptedMembers, hasPaid, isFull, roomStatus, totals, windowState, type Totals } from "@/lib/derive";
 import { CHANNEL_LABEL, fmtDate, fmtDateTime, fmtDuration, fmtNum, fmtTime, ghs, pct, splitDuration, timeAgo } from "@/lib/format";
 import { can } from "@/lib/roles";
 import { useStore } from "@/lib/store";
@@ -33,10 +31,11 @@ const DAY = 86_400_000;
 export default function Dashboard() {
   const { state, ix, now, staff } = useStore();
   const [block, setBlock] = useState("all");
+  const [mapTab, setMapTab] = useState(state.blocks[0]?.id ?? "");
   const [roomId, setRoomId] = useState<string | null>(null);
   const alerts = useAlerts();
 
-  // Filter the whole dashboard by block (ED-10).
+  // Filter the whole dashboard by block.
   const scoped: HallState = useMemo(() => {
     if (block === "all") return state;
     const rooms = state.rooms.filter((r) => r.blockId === block);
@@ -47,14 +46,16 @@ export default function Dashboard() {
   }, [state, block]);
 
   const t = useMemo(() => totals(scoped, ix), [scoped, ix]);
+  const mapBlock = block === "all" ? mapTab : block;
+  const mapRooms = useMemo(() => state.rooms.filter((r) => r.blockId === mapBlock), [state.rooms, mapBlock]);
   const counts = useMemo(() => {
     const c: Partial<Record<RoomStatus, number>> = {};
-    for (const r of scoped.rooms) {
+    for (const r of mapRooms) {
       const s = roomStatus(ix, r);
       c[s] = (c[s] ?? 0) + 1;
     }
     return c;
-  }, [scoped, ix]);
+  }, [mapRooms, ix]);
 
   const canFinance = staff && can(staff.permissions, "payments");
 
@@ -64,15 +65,19 @@ export default function Dashboard() {
         title="Dashboard"
         description={
           <span className="inline-flex items-center gap-1.5">
-            <Radio className="size-3.5 text-success" aria-hidden /> Live · updated {fmtTime(now)}
+            <span className="relative flex size-2" aria-hidden>
+              <span className="absolute inline-flex size-full animate-ping rounded-full bg-success opacity-60 motion-reduce:hidden" />
+              <span className="relative inline-flex size-2 rounded-full bg-success" />
+            </span>
+            Live overview of beds, payments and pairing · updated {fmtTime(now)}
           </span>
         }
         actions={
           <>
-            <Select aria-label="Academic year" className="w-36" value={state.settings.academicYear} onChange={() => {}}>
+            <Select aria-label="Academic year" className="w-auto" value={state.settings.academicYear} onChange={() => {}}>
               <option>{state.settings.academicYear}</option>
             </Select>
-            <Select aria-label="Block" className="w-36" value={block} onChange={(e) => setBlock(e.target.value)}>
+            <Select aria-label="Block" className="w-auto" value={block} onChange={(e) => setBlock(e.target.value)}>
               <option value="all">All blocks</option>
               {state.blocks.map((b) => (
                 <option key={b.id} value={b.id}>{b.name}</option>
@@ -82,44 +87,52 @@ export default function Dashboard() {
         }
       />
 
-      {/* ED-01 headline numbers */}
-      <section aria-label="Headline numbers" className="grid grid-cols-2 gap-3 lg:grid-cols-5">
-        <Kpi label="Total beds" value={fmtNum(t.beds)} context={`${fmtNum(scoped.rooms.length)} rooms`} icon={BedDouble} href="/admin/rooms" />
-        <Kpi label="Secured (paid)" value={fmtNum(t.secured)} context={pct(t.secured, t.beds)} icon={ShieldCheck} tone="success" href="/admin/allocations?view=secured" />
-        <Kpi label="Grouped, not paid" value={fmtNum(t.awaitingPayment)} context={pct(t.awaitingPayment, t.beds)} icon={Clock} tone="warning" href="/admin/allocations?view=unpaid" />
-        <Kpi label="Free beds" value={fmtNum(t.free + t.held)} context={`${pct(t.free + t.held, t.beds)} · ${t.held} on hold`} icon={DoorOpen} tone="info" href="/admin/rooms?status=available" />
-        <Kpi label="Occupancy rate" value={pct(t.secured, t.beds)} context={`${fmtNum(t.reserved + t.maintenance)} beds reserved or in repair`} icon={Gauge} tone="neutral" />
+      <section aria-label="Headline numbers" className="grid grid-cols-2 gap-4 xl:grid-cols-4">
+        <Kpi label="Total beds" value={fmtNum(t.beds)} context={`${fmtNum(scoped.rooms.length)} rooms in ${block === "all" ? `${state.blocks.length} blocks` : "this block"}`} icon={BedDouble} href="/admin/rooms" />
+        <Kpi label="Secured (paid)" value={fmtNum(t.secured)} context={`${pct(t.secured, t.beds)} occupancy`} meter={t.beds ? t.secured / t.beds : 0} icon={ShieldCheck} tone="success" href="/admin/allocations?view=secured" />
+        <Kpi label="Grouped, not paid" value={fmtNum(t.awaitingPayment)} context={`Deadline in ${fmtDuration(state.settings.paymentDeadline - now)}`} icon={Clock} tone="warning" href="/admin/allocations?view=unpaid" />
+        <Kpi label="Free beds" value={fmtNum(t.free + t.held)} context={`${t.held} on hold · ${t.reserved + t.maintenance} reserved or in repair`} icon={DoorOpen} tone="info" href="/admin/rooms?status=available" />
       </section>
 
-      {canFinance && (
-        <section aria-label="Fees" className="mt-3 grid gap-3 sm:grid-cols-3">
-          <FinanceStat label="Fees expected" value={ghs(t.expected)} note="Beds with a confirmed room" />
-          <FinanceStat label="Collected" value={ghs(t.collected)} note={pct(t.collected, t.expected) + " of expected"} />
-          <FinanceStat label="Outstanding" value={ghs(t.outstanding)} note={`Deadline ${fmtDateTime(state.settings.paymentDeadline)}`} warn />
-        </section>
-      )}
+      <div className={cx("mt-4 grid gap-4", canFinance && "lg:grid-cols-[1fr_380px]")}>
+        <BedStatus t={t} />
+        {canFinance && <FeesSummary t={t} />}
+      </div>
 
-      <div className="mt-5 grid gap-5 xl:grid-cols-[1fr_360px]">
+      <div className="mt-4 grid gap-4 items-start xl:grid-cols-[1fr_340px]">
         <Card>
-          <CardHeader title="Room map" description="Every room by block and floor. Select a room to see occupants and payments." actions={<Link href="/admin/rooms" className="text-xs font-medium text-primary hover:underline">All rooms</Link>} />
-          <div className="px-5 pt-3">
-            <RoomLegend counts={counts} />
+          <CardHeader
+            title="Room map"
+            description="Select a room to see its occupants and payments."
+            actions={<Link href="/admin/rooms" className="text-xs font-medium text-primary hover:underline">All rooms</Link>}
+          />
+          <div className="flex flex-wrap items-center justify-between gap-3 px-5 pt-4">
+            {block === "all" ? (
+              <Segmented label="Block" value={mapTab} onChange={setMapTab} options={state.blocks.map((b) => ({ value: b.id, label: b.name }))} />
+            ) : (
+              <p className="text-sm font-medium">{state.blocks.find((b) => b.id === block)?.name}</p>
+            )}
           </div>
-          <div className="p-5">
-            <RoomMap rooms={scoped.rooms} onSelect={setRoomId} />
+          <div className="px-5 pb-2 pt-4">
+            <RoomMap rooms={mapRooms} onSelect={setRoomId} bare />
+          </div>
+          <div className="border-t border-border px-5 py-3">
+            <RoomLegend counts={counts} />
           </div>
         </Card>
 
-        <div className="flex flex-col gap-5">
+        <div className="flex flex-col gap-4">
           <WindowTracker />
           <Card>
-            <CardHeader title="Alerts" description={alerts.length ? `${alerts.length} need attention` : "Nothing needs attention"} />
+            <CardHeader title="Needs attention" description={alerts.length ? `${alerts.length} alert${alerts.length > 1 ? "s" : ""}` : "Nothing right now"} />
             <ul className="space-y-1 p-3">
               {alerts.map((a) => (
                 <li key={a.id}>
-                  <Link href={a.href} className="flex gap-2.5 rounded-lg px-2 py-2 text-sm hover:bg-neutral-soft">
-                    <a.icon className={cx("mt-0.5 size-4 shrink-0", a.tone === "danger" ? "text-danger" : "text-warning")} aria-hidden />
-                    {a.text}
+                  <Link href={a.href} className="flex items-start gap-2.5 rounded-lg px-2 py-2 text-sm hover:bg-neutral-soft">
+                    <span className={cx("grid size-7 shrink-0 place-items-center rounded-md", a.tone === "danger" ? "bg-danger-soft text-danger" : "bg-warning-soft text-warning")}>
+                      <a.icon className="size-4" aria-hidden />
+                    </span>
+                    <span className="pt-1">{a.text}</span>
                   </Link>
                 </li>
               ))}
@@ -133,13 +146,13 @@ export default function Dashboard() {
         </div>
       </div>
 
-      <div className="mt-5 grid gap-5 lg:grid-cols-3">
+      <div className={cx("mt-4 grid gap-4", canFinance ? "lg:grid-cols-3" : "lg:grid-cols-1")}>
         {canFinance && <Collections scoped={scoped} />}
         {canFinance && <Channels scoped={scoped} />}
         <OccupancyByBlock />
       </div>
 
-      <div className="mt-5 grid gap-5 lg:grid-cols-2">
+      <div className="mt-4 grid gap-4 items-start lg:grid-cols-2">
         {canFinance && <UnpaidList scoped={scoped} />}
         <ActivityFeed />
       </div>
@@ -149,16 +162,77 @@ export default function Dashboard() {
   );
 }
 
-function FinanceStat({ label, value, note, warn }: { label: string; value: string; note: string; warn?: boolean }) {
+const BED_SEGMENTS = [
+  { key: "secured", label: "Secured", cls: "bg-info" },
+  { key: "awaitingPayment", label: "Awaiting payment", cls: "bg-warning" },
+  { key: "held", label: "On hold", cls: "bg-warning/45" },
+  { key: "free", label: "Free", cls: "bg-success" },
+  { key: "blocked", label: "Unavailable", cls: "bg-text-muted/50" },
+] as const;
+
+/** Part-to-whole view of every bed, in the room map's status colours. */
+function BedStatus({ t }: { t: Totals }) {
+  const values: Record<(typeof BED_SEGMENTS)[number]["key"], number> = {
+    secured: t.secured,
+    awaitingPayment: t.awaitingPayment,
+    held: t.held,
+    free: t.free,
+    blocked: t.reserved + t.maintenance,
+  };
   return (
-    <div className="flex items-center gap-3 rounded-xl border border-border bg-surface px-4 py-3">
-      <Wallet className={cx("size-5", warn ? "text-warning" : "text-primary")} aria-hidden />
-      <div>
-        <p className="text-xs text-text-secondary">{label}</p>
-        <p className="text-lg font-semibold tabular">{value}</p>
-        <p className="text-[11px] text-text-secondary">{note}</p>
+    <Card>
+      <CardHeader title="Bed status" description={`All ${fmtNum(t.beds)} beds by allocation stage. Unavailable means reserved or under maintenance.`} />
+      <div className="px-5 pb-5 pt-4">
+        <div className="flex h-3 gap-[2px] overflow-hidden rounded-full" role="img" aria-label={BED_SEGMENTS.map((s) => `${s.label} ${values[s.key]}`).join(", ")}>
+          {BED_SEGMENTS.map((s) =>
+            values[s.key] > 0 ? <div key={s.key} className={s.cls} style={{ width: `${(values[s.key] / t.beds) * 100}%` }} title={`${s.label}: ${values[s.key]}`} /> : null,
+          )}
+        </div>
+        <dl className="mt-4 grid grid-cols-2 gap-x-4 gap-y-3 sm:grid-cols-5">
+          {BED_SEGMENTS.map((s) => (
+            <div key={s.key}>
+              <dt className="flex items-center gap-1.5 text-xs text-text-secondary">
+                <span className={cx("size-2 rounded-full", s.cls)} aria-hidden />
+                {s.label}
+              </dt>
+              <dd className="mt-0.5 text-lg font-semibold tabular">
+                {fmtNum(values[s.key])}
+                <span className="ml-1.5 text-xs font-normal text-text-secondary">{pct(values[s.key], t.beds)}</span>
+              </dd>
+            </div>
+          ))}
+        </dl>
       </div>
-    </div>
+    </Card>
+  );
+}
+
+function FeesSummary({ t }: { t: Totals }) {
+  const { state } = useStore();
+  const share = t.expected ? t.collected / t.expected : 0;
+  return (
+    <Card>
+      <CardHeader title="Fees" description={`Academic year ${state.settings.academicYear}`} actions={<Link href="/admin/payments" className="text-xs font-medium text-primary hover:underline">Payments</Link>} />
+      <div className="px-5 pb-5 pt-4">
+        <div className="flex items-baseline justify-between gap-2">
+          <p className="text-[26px] font-semibold leading-none tracking-tight tabular">{ghs(t.collected)}</p>
+          <p className="text-xs text-text-secondary">{(share * 100).toFixed(1)}% collected</p>
+        </div>
+        <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-grid" aria-hidden>
+          <div className="h-full rounded-full bg-chart" style={{ width: `${share * 100}%` }} />
+        </div>
+        <dl className="mt-4 grid grid-cols-2 gap-3 text-sm">
+          <div>
+            <dt className="text-xs text-text-secondary">Expected</dt>
+            <dd className="mt-0.5 font-medium tabular">{ghs(t.expected)}</dd>
+          </div>
+          <div>
+            <dt className="text-xs text-text-secondary">Outstanding</dt>
+            <dd className="mt-0.5 font-medium tabular text-warning">{ghs(t.outstanding)}</dd>
+          </div>
+        </dl>
+      </div>
+    </Card>
   );
 }
 
@@ -295,24 +369,24 @@ function UnpaidList({ scoped }: { scoped: HallState }) {
         description={`${rows.length} students · deadline in ${fmtDuration(state.settings.paymentDeadline - now)}`}
         actions={<Link href="/admin/allocations?view=unpaid" className="text-xs font-medium text-primary hover:underline">View all</Link>}
       />
-      <div className="overflow-x-auto px-2 pb-3 pt-2">
+      <div className="overflow-x-auto pb-2 pt-3">
         <table className="w-full text-sm">
           <thead>
-            <tr className="text-left text-xs text-text-secondary">
-              <th className="px-3 py-2 font-medium">Student</th>
+            <tr className="border-b border-border text-left text-xs text-text-secondary">
+              <th className="py-2 pl-5 pr-3 font-medium">Student</th>
               <th className="px-3 py-2 font-medium">Room</th>
-              <th className="px-3 py-2 text-right font-medium">Owes</th>
+              <th className="py-2 pl-3 pr-5 text-right font-medium">Owes</th>
             </tr>
           </thead>
           <tbody>
             {rows.slice(0, 6).map(({ g, s }) => (
-              <tr key={s.id} className="border-t border-border">
-                <td className="px-3 py-2">
+              <tr key={s.id} className="border-b border-border/70 last:border-0">
+                <td className="py-2.5 pl-5 pr-3">
                   <p className="font-medium">{s.name}</p>
                   <p className="text-xs text-text-secondary">{s.id} · {s.phone}</p>
                 </td>
-                <td className="px-3 py-2">{g.roomId} <span className="text-xs text-text-secondary">· {g.code}</span></td>
-                <td className="px-3 py-2 text-right tabular">{ghs(state.settings.fees[g.type])}</td>
+                <td className="px-3 py-2.5">{g.roomId} <span className="text-xs text-text-secondary">· {g.code}</span></td>
+                <td className="py-2.5 pl-3 pr-5 text-right font-medium tabular">{ghs(state.settings.fees[g.type])}</td>
               </tr>
             ))}
           </tbody>
@@ -343,10 +417,10 @@ function ActivityFeed() {
       <CardHeader title="Recent activity" description="Payments, room confirmations and staff actions" actions={<Link href="/admin/audit" className="text-xs font-medium text-primary hover:underline">Audit log</Link>} />
       <ul className="p-3">
         {items.map((i, n) => (
-          <li key={n} className="flex items-start gap-2.5 rounded-lg px-2 py-2">
-            <i.icon className={cx("mt-0.5 size-4 shrink-0", i.tone)} aria-hidden />
-            <span className="flex-1 text-sm">{i.text}</span>
-            <span className="shrink-0 text-xs text-text-muted">{timeAgo(i.at, now)}</span>
+          <li key={n} className="flex items-start gap-3 rounded-lg px-2 py-2">
+            <span className="grid size-7 shrink-0 place-items-center rounded-md bg-background"><i.icon className={cx("size-4", i.tone)} aria-hidden /></span>
+            <span className="flex-1 pt-1 text-sm">{i.text}</span>
+            <span className="shrink-0 pt-1 text-xs text-text-muted">{timeAgo(i.at, now)}</span>
           </li>
         ))}
       </ul>

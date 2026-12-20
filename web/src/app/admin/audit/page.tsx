@@ -27,7 +27,7 @@ export default function AuditPage() {
     {
       key: "actor",
       header: "Who",
-      cell: (a) => <span><span className="block">{a.actor}</span><span className="text-xs text-text-secondary">{a.role === "system" ? "Automatic" : a.role === "student" ? "Student" : ROLE_LABEL[a.role]}</span></span>,
+      cell: (a) => <span className="whitespace-nowrap"><span className="block">{a.actor}</span><span className="text-xs text-text-secondary">{a.role === "system" ? "Automatic" : a.role === "student" ? "Student" : ROLE_LABEL[a.role]}</span></span>,
       csv: (a) => a.actor,
     },
     { key: "action", header: "Action", cell: (a) => <span className="font-medium">{a.action}</span>, csv: (a) => a.action },
@@ -39,12 +39,12 @@ export default function AuditPage() {
     <>
       <PageHeader
         title="Audit log"
-        description={<span className="inline-flex items-center gap-1.5"><Lock className="size-3.5" aria-hidden /> Every staff action, newest first. Entries cannot be edited or deleted (TR-25).</span>}
+        description={<span className="inline-flex items-center gap-1.5"><Lock className="size-3.5" aria-hidden /> Every staff action, newest first. Entries cannot be edited or deleted.</span>}
       />
       <Card>
         <Toolbar>
           <SearchInput value={q} onChange={setQ} placeholder="Action, record or reason" label="Search audit log" className="w-full sm:w-72" />
-          <Select aria-label="Staff member" className="w-52" value={actor} onChange={(e) => setActor(e.target.value)}>
+          <Select aria-label="Staff member" className="w-auto" value={actor} onChange={(e) => setActor(e.target.value)}>
             <option value="all">Everyone</option>
             {actors.map((a) => <option key={a} value={a}>{a}</option>)}
           </Select>

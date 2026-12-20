@@ -94,49 +94,58 @@ export function AdminShell({ children }: { children: ReactNode }) {
   const current = NAV.flatMap((g) => g.items).find((i) => (i.href === "/admin" ? pathname === "/admin" : pathname.startsWith(i.href)));
   const allowed = !current || can(staff.permissions, current.module);
 
+  const initials = staff.name.replace(/^(Dr|Mr|Mrs|Ms|Prof)\.\s*/, "").split(" ").map((p) => p[0]).slice(0, 2).join("");
+
   const sidebar = (
     <nav aria-label="Main" className="flex h-full flex-col bg-primary text-white">
-      <div className="flex items-center justify-between px-4 py-4">
+      <div className="flex h-16 items-center justify-between border-b border-white/10 px-5">
         <Wordmark inverted compact />
         <button className="rounded p-1 text-white/80 hover:bg-white/10 lg:hidden" onClick={() => setNavOpen(false)} aria-label="Close menu">
           <X className="size-5" />
         </button>
       </div>
-      <div className="flex-1 overflow-y-auto px-3 pb-4">
+      <div className="flex-1 overflow-y-auto px-3 py-4">
         {nav.map((g) => (
-          <div key={g.group} className="mt-4 first:mt-1">
-            <p className="px-3 pb-1 text-[11px] font-medium text-white/55">{g.group}</p>
-            {g.items.map((i) => {
-              const active = current?.href === i.href;
-              return (
-                <Link
-                  key={i.href}
-                  href={i.href}
-                  onClick={() => setNavOpen(false)}
-                  aria-current={active ? "page" : undefined}
-                  className={cx(
-                    "flex items-center gap-2.5 rounded-lg px-3 py-2 text-[13px] transition-colors",
-                    active ? "bg-white text-primary font-medium" : "text-white/85 hover:bg-white/10 hover:text-white",
-                  )}
-                >
-                  <i.icon className="size-4 shrink-0" aria-hidden />
-                  {i.label}
-                </Link>
-              );
-            })}
+          <div key={g.group} className="mb-5 last:mb-0">
+            <p className="px-3 pb-1.5 text-[11px] font-medium text-white/45">{g.group}</p>
+            <ul className="space-y-0.5">
+              {g.items.map((i) => {
+                const active = current?.href === i.href;
+                return (
+                  <li key={i.href}>
+                    <Link
+                      href={i.href}
+                      onClick={() => setNavOpen(false)}
+                      aria-current={active ? "page" : undefined}
+                      className={cx(
+                        "relative flex items-center gap-2.5 rounded-lg px-3 py-2 text-[13px] transition-colors",
+                        active ? "bg-white/12 font-medium text-white" : "text-white/75 hover:bg-white/6 hover:text-white",
+                      )}
+                    >
+                      {active && <span className="absolute inset-y-1.5 left-0 w-[3px] rounded-r-full bg-accent" aria-hidden />}
+                      <i.icon className={cx("size-4 shrink-0", active ? "text-accent" : "text-white/60")} aria-hidden />
+                      {i.label}
+                    </Link>
+                  </li>
+                );
+              })}
+            </ul>
           </div>
         ))}
-        <div className="mt-6 rounded-lg border border-white/15 p-3 text-[11px] leading-relaxed text-white/70">
-          Release 2 modules (check-in, maintenance, notices, history) will appear here.
+      </div>
+      <div className="flex items-center gap-3 border-t border-white/10 px-5 py-4">
+        <span className="grid size-8 shrink-0 place-items-center rounded-full bg-white/12 text-xs font-semibold">{initials}</span>
+        <div className="min-w-0 leading-tight">
+          <p className="truncate text-[13px] font-medium">{staff.name}</p>
+          <p className="truncate text-[11px] text-white/55">{ROLE_LABEL[staff.role]} · {state.settings.academicYear}</p>
         </div>
       </div>
-      <div className="border-t border-white/10 px-4 py-3 text-[11px] text-white/60">Academic year {state.settings.academicYear}</div>
     </nav>
   );
 
   return (
     <div className="flex min-h-dvh">
-      <aside className="sticky top-0 hidden h-dvh w-60 shrink-0 lg:block">{sidebar}</aside>
+      <aside className="sticky top-0 hidden h-dvh w-64 shrink-0 lg:block">{sidebar}</aside>
       {navOpen && (
         <div className="fixed inset-0 z-40 lg:hidden">
           <div className="absolute inset-0 bg-black/40" onClick={() => setNavOpen(false)} />
@@ -145,7 +154,7 @@ export function AdminShell({ children }: { children: ReactNode }) {
       )}
       <div className="flex min-w-0 flex-1 flex-col">
         <Header onMenu={() => setNavOpen(true)} onSignOut={() => { actions.staffSignOut(); router.replace("/login"); }} />
-        <main className="mx-auto w-full max-w-[1400px] flex-1 px-4 py-6 sm:px-6">
+        <main className="mx-auto w-full max-w-[1360px] flex-1 px-4 py-7 sm:px-8">
           {allowed ? children : <NoAccess />}
         </main>
       </div>
@@ -190,7 +199,7 @@ function Header({ onMenu, onSignOut }: { onMenu: () => void; onSignOut: () => vo
 
   if (!staff) return null;
   return (
-    <header className="sticky top-0 z-30 flex h-16 items-center gap-3 border-b border-border bg-surface/95 px-4 backdrop-blur sm:px-6">
+    <header className="sticky top-0 z-30 flex h-16 items-center gap-3 border-b border-border bg-surface/90 px-4 backdrop-blur-md sm:px-8">
       <button className="rounded-md p-2 text-text-secondary hover:bg-neutral-soft lg:hidden" onClick={onMenu} aria-label="Open menu">
         <Menu className="size-5" />
       </button>
@@ -201,11 +210,11 @@ function Header({ onMenu, onSignOut }: { onMenu: () => void; onSignOut: () => vo
           onChange={(e) => setQ(e.target.value)}
           placeholder="Search student ID, name, room or group code"
           aria-label="Search students, rooms and groups"
-          className="h-10 w-full rounded-lg border border-border bg-background pl-9 pr-3 text-sm placeholder:text-text-muted focus:border-primary focus:bg-surface focus:outline-none"
+          className="h-10 w-full rounded-lg border border-transparent bg-background pl-9 pr-3 text-sm transition-colors placeholder:text-text-muted hover:border-border focus:border-primary focus:bg-surface focus:outline-none focus:ring-3 focus:ring-primary/12"
         />
       </form>
       <div ref={wrap} className="ml-auto flex items-center gap-1">
-        <span className="mr-2 hidden rounded-md bg-neutral-soft px-2 py-1 text-xs text-text-secondary md:inline">{state.settings.academicYear}</span>
+        <span className="mr-2 hidden items-center gap-1.5 rounded-full border border-border px-2.5 py-1 text-xs text-text-secondary md:inline-flex"><span className="size-1.5 rounded-full bg-success" aria-hidden />Academic year {state.settings.academicYear}</span>
         <div className="relative">
           <button
             onClick={() => setMenu(menu === "alerts" ? "none" : "alerts")}
@@ -237,7 +246,7 @@ function Header({ onMenu, onSignOut }: { onMenu: () => void; onSignOut: () => vo
             className="flex items-center gap-2 rounded-lg py-1 pl-1 pr-2 hover:bg-neutral-soft"
             aria-expanded={menu === "user"}
           >
-            <span className="grid size-8 place-items-center rounded-full bg-primary-soft text-xs font-semibold text-primary">
+            <span className="grid size-8 place-items-center rounded-full bg-primary text-xs font-semibold text-white">
               {staff.name.replace(/^(Dr|Mr|Mrs|Ms|Prof)\.\s*/, "").split(" ").map((p) => p[0]).slice(0, 2).join("")}
             </span>
             <span className="hidden text-left leading-tight sm:block">

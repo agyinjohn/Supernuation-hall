@@ -23,7 +23,7 @@ export default function FeesPage() {
 
   return (
     <>
-      <PageHeader title="Fees & deadline" description="Students see these fees before they pair (RA-02). Unpaid beds are released at the deadline (RA-16)." />
+      <PageHeader title="Fees & deadline" description="Students see these fees before they pair." />
       <form
         onSubmit={(e) => {
           e.preventDefault();

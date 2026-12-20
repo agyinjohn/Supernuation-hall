@@ -54,7 +54,7 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
 
 export function Card({ className, children, ...rest }: React.HTMLAttributes<HTMLDivElement>) {
   return (
-    <div className={cx("rounded-xl border border-border bg-surface", className)} {...rest}>
+    <div className={cx("rounded-xl border border-border bg-surface shadow-[0_1px_2px_rgba(16,32,24,0.04)]", className)} {...rest}>
       {children}
     </div>
   );
@@ -62,9 +62,9 @@ export function Card({ className, children, ...rest }: React.HTMLAttributes<HTML
 
 export function CardHeader({ title, description, actions, className }: { title: ReactNode; description?: ReactNode; actions?: ReactNode; className?: string }) {
   return (
-    <div className={cx("flex flex-wrap items-start justify-between gap-3 px-5 pt-4", className)}>
+    <div className={cx("flex flex-wrap items-start justify-between gap-3 px-5 pt-5", className)}>
       <div className="min-w-0">
-        <h2 className="text-[15px] font-semibold text-text">{title}</h2>
+        <h2 className="text-[15px] font-semibold leading-tight text-text">{title}</h2>
         {description && <p className="mt-0.5 text-xs text-text-secondary">{description}</p>}
       </div>
       {actions && <div className="flex items-center gap-2">{actions}</div>}
@@ -74,10 +74,10 @@ export function CardHeader({ title, description, actions, className }: { title: 
 
 export function PageHeader({ title, description, actions }: { title: string; description?: ReactNode; actions?: ReactNode }) {
   return (
-    <div className="mb-5 flex flex-wrap items-end justify-between gap-3">
-      <div>
-        <h1 className="text-xl font-semibold text-text">{title}</h1>
-        {description && <p className="mt-1 text-sm text-text-secondary">{description}</p>}
+    <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
+      <div className="min-w-0">
+        <h1 className="text-2xl font-semibold tracking-tight text-text">{title}</h1>
+        {description && <p className="mt-1.5 max-w-2xl text-sm text-text-secondary">{description}</p>}
       </div>
       {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
     </div>
@@ -107,17 +107,23 @@ export function Field({ label, hint, error, children, id, className }: { label: 
 }
 
 const inputCls =
-  "h-10 w-full rounded-lg border border-border-strong bg-surface px-3 text-sm text-text placeholder:text-text-muted focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/15 disabled:bg-neutral-soft";
+  "h-10 w-full rounded-lg border border-border-strong bg-surface px-3 text-sm text-text shadow-[0_1px_1px_rgba(16,32,24,0.03)] transition-colors placeholder:text-text-muted hover:border-text-muted focus:border-primary focus:outline-none focus:ring-3 focus:ring-primary/12 disabled:cursor-not-allowed disabled:bg-neutral-soft disabled:text-text-secondary";
 
 export const Input = forwardRef<HTMLInputElement, InputHTMLAttributes<HTMLInputElement>>(function Input({ className, ...rest }, ref) {
   return <input ref={ref} className={cx(inputCls, className)} {...rest} />;
 });
 
+/** Styled native select. `className` sizes the wrapper; default is full width. */
 export function Select({ className, children, ...rest }: SelectHTMLAttributes<HTMLSelectElement>) {
   return (
-    <select className={cx(inputCls.replace("w-full", ""), "pr-8", className ?? "w-full")} {...rest}>
-      {children}
-    </select>
+    <span className={cx("relative inline-flex", className ?? "w-full")}>
+      <select className={cx(inputCls, "cursor-pointer appearance-none pr-9")} {...rest}>
+        {children}
+      </select>
+      <svg className="pointer-events-none absolute right-3 top-1/2 size-4 -translate-y-1/2 text-text-muted" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+        <path d="m6 9 6 6 6-6" />
+      </svg>
+    </span>
   );
 }
 
@@ -138,7 +144,7 @@ export function Checkbox({ label, checked, onChange, disabled }: { label: ReactN
 
 export function Segmented<T extends string>({ value, onChange, options, label, className }: { value: T; onChange: (v: T) => void; options: { value: T; label: ReactNode }[]; label: string; className?: string }) {
   return (
-    <div role="tablist" aria-label={label} className={cx("inline-flex rounded-lg bg-neutral-soft p-1", className)}>
+    <div role="tablist" aria-label={label} className={cx("inline-flex max-w-full overflow-x-auto rounded-lg border border-border bg-neutral-soft p-0.5", className)}>
       {options.map((o) => (
         <button
           key={o.value}
@@ -147,8 +153,8 @@ export function Segmented<T extends string>({ value, onChange, options, label, c
           aria-selected={value === o.value}
           onClick={() => onChange(o.value)}
           className={cx(
-            "rounded-md px-3 py-1.5 text-xs font-medium transition-colors",
-            value === o.value ? "bg-surface text-text shadow-sm" : "text-text-secondary hover:text-text",
+            "whitespace-nowrap rounded-md px-3 py-1.5 text-xs font-medium transition-colors",
+            value === o.value ? "bg-surface text-text shadow-[0_1px_2px_rgba(16,32,24,0.08)]" : "text-text-secondary hover:text-text",
           )}
         >
           {o.label}
@@ -214,7 +220,7 @@ export function SearchInput({ value, onChange, placeholder, label, className }: 
         value={value}
         onChange={(e) => onChange(e.target.value)}
         placeholder={placeholder}
-        className="h-10 w-full rounded-lg border border-border-strong bg-surface pl-9 pr-3 text-sm placeholder:text-text-muted focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/15"
+        className="h-10 w-full rounded-lg border border-border-strong bg-surface pl-9 pr-3 text-sm shadow-[0_1px_1px_rgba(16,32,24,0.03)] transition-colors placeholder:text-text-muted hover:border-text-muted focus:border-primary focus:outline-none focus:ring-3 focus:ring-primary/12"
       />
     </div>
   );

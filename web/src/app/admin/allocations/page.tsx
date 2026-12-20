@@ -67,7 +67,7 @@ export default function AllocationsPage() {
             ]}
           />
           <SearchInput value={q} onChange={setQ} placeholder="Student, room or group" label="Search allocations" className="w-full sm:w-56" />
-          <Select aria-label="Block" className="w-32" value={block} onChange={(e) => setBlock(e.target.value)}>
+          <Select aria-label="Block" className="w-auto" value={block} onChange={(e) => setBlock(e.target.value)}>
             <option value="all">All blocks</option>
             {state.blocks.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
           </Select>

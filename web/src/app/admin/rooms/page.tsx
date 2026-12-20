@@ -90,19 +90,19 @@ export default function RoomsPage() {
       <Card>
         <Toolbar>
           <SearchInput value={q} onChange={setQ} placeholder="Room number" label="Search rooms" className="w-full sm:w-44" />
-          <Select aria-label="Block" className="w-32" value={block} onChange={(e) => setBlock(e.target.value)}>
+          <Select aria-label="Block" className="w-auto" value={block} onChange={(e) => setBlock(e.target.value)}>
             <option value="all">All blocks</option>
             {state.blocks.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
           </Select>
-          <Select aria-label="Floor" className="w-32" value={floor} onChange={(e) => setFloor(e.target.value)}>
+          <Select aria-label="Floor" className="w-auto" value={floor} onChange={(e) => setFloor(e.target.value)}>
             <option value="all">All floors</option>
             {Array.from({ length: floors }, (_, i) => <option key={i} value={i + 1}>Floor {i + 1}</option>)}
           </Select>
-          <Select aria-label="Room type" className="w-32" value={type} onChange={(e) => setType(e.target.value)}>
+          <Select aria-label="Room type" className="w-auto" value={type} onChange={(e) => setType(e.target.value)}>
             <option value="all">All types</option>
             {[1, 2, 3, 4].map((t) => <option key={t} value={t}>{t} in 1</option>)}
           </Select>
-          <Select aria-label="Status" className="w-44" value={status} onChange={(e) => setStatus(e.target.value)}>
+          <Select aria-label="Status" className="w-auto" value={status} onChange={(e) => setStatus(e.target.value)}>
             <option value="all">All statuses</option>
             {MAP_ORDER.map((s) => <option key={s} value={s}>{ROOM_STATUS[s as RoomStatus].label}</option>)}
           </Select>

@@ -89,7 +89,7 @@ export default function GroupsPage() {
   return (
     <>
       <PageHeader title="Groups & pairing" description="Phase 1: students form groups that match a room type, then choose a room." />
-      <div className="mb-5 grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <div className="mb-6 grid grid-cols-2 gap-4 lg:grid-cols-4">
         <Kpi label="Groups formed" value={String(state.groups.length)} icon={Users} />
         <Kpi label="Full groups" value={String(full)} icon={CheckCircle2} tone="success" />
         <Kpi label="Incomplete" value={String(state.groups.length - full)} icon={Hourglass} tone="warning" />

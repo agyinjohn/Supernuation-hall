@@ -36,7 +36,7 @@ const toneCls: Record<Tone, string> = {
 /** Status badge: always text plus icon, never colour alone (guide §10). */
 export function Badge({ tone, icon: Icon, children, className }: { tone: Tone; icon?: LucideIcon; children: React.ReactNode; className?: string }) {
   return (
-    <span className={cx("inline-flex items-center gap-1 whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-medium", toneCls[tone], className)}>
+    <span className={cx("inline-flex items-center gap-1 whitespace-nowrap rounded-full py-0.5 pl-1.5 pr-2 text-xs font-medium ring-1 ring-inset ring-current/15", toneCls[tone], className)}>
       {Icon && <Icon className="size-3.5 shrink-0" aria-hidden />}
       {children}
     </span>

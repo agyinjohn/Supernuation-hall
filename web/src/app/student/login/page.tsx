@@ -19,7 +19,7 @@ const DEMOS = [
   { id: DEMO_STUDENTS.unregistered, label: "First time" },
 ];
 
-/** Register or sign in with student ID + phone, then an SMS code (RA-07, TR-23). */
+/** Register or sign in with student ID + phone, then an SMS code. */
 export default function StudentLogin() {
   const { ix, actions } = useStore();
   const router = useRouter();

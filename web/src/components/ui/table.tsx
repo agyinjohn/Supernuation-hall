@@ -42,9 +42,9 @@ export function DataTable<T>({
       <div className="overflow-x-auto">
         <table className="w-full text-sm" aria-label={label}>
           <thead>
-            <tr className="border-b border-border bg-background text-left text-xs text-text-secondary">
+            <tr className="border-b border-border bg-background/60 text-left text-xs text-text-secondary">
               {columns.map((c) => (
-                <th key={c.key} scope="col" className={cx("whitespace-nowrap px-4 py-2.5 font-medium", c.className)}>
+                <th key={c.key} scope="col" className={cx("whitespace-nowrap px-4 py-2.5 font-medium first:pl-5 last:pr-5", c.className)}>
                   {c.header}
                 </th>
               ))}
@@ -57,10 +57,10 @@ export function DataTable<T>({
                 onClick={onRowClick ? () => onRowClick(r) : undefined}
                 onKeyDown={onRowClick ? (e) => (e.key === "Enter" || e.key === " ") && (e.preventDefault(), onRowClick(r)) : undefined}
                 tabIndex={onRowClick ? 0 : undefined}
-                className={cx("border-b border-border last:border-0", onRowClick && "cursor-pointer hover:bg-background focus-visible:bg-background")}
+                className={cx("border-b border-border/70 transition-colors last:border-0", onRowClick && "cursor-pointer hover:bg-primary-soft/35 focus-visible:bg-primary-soft/35")}
               >
                 {columns.map((c) => (
-                  <td key={c.key} className={cx("px-4 py-2.5 align-middle", c.className)}>
+                  <td key={c.key} className={cx("px-4 py-3 align-middle first:pl-5 last:pr-5", c.className)}>
                     {c.cell(r)}
                   </td>
                 ))}
@@ -71,7 +71,7 @@ export function DataTable<T>({
         {rows.length === 0 && <EmptyState icon={<Inbox className="size-8" />} title={empty} />}
       </div>
       {rows.length > pageSize && (
-        <div className="flex items-center justify-between border-t border-border px-4 py-2.5 text-xs text-text-secondary">
+        <div className="flex items-center justify-between border-t border-border px-5 py-2.5 text-xs text-text-secondary">
           <span>
             Showing {page * pageSize + 1}–{Math.min(rows.length, (page + 1) * pageSize)} of {rows.length}
           </span>
@@ -115,5 +115,5 @@ export function ExportButton<T>({ rows, columns, filename }: { rows: T[]; column
 
 /** Filter toolbar row above a table. */
 export function Toolbar({ children }: { children: ReactNode }) {
-  return <div className="flex flex-wrap items-center gap-2 border-b border-border px-4 py-3">{children}</div>;
+  return <div className="flex flex-wrap items-center gap-2 border-b border-border px-5 py-3">{children}</div>;
 }

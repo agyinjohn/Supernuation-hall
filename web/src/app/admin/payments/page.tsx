@@ -54,7 +54,7 @@ export default function PaymentsPage() {
         description="A bed is secured only by a verified gateway confirmation or an authorised offline payment."
         actions={staff && can(staff.permissions, "payments", "create") && <Button icon={<Plus className="size-4" aria-hidden />} onClick={() => setRecording(true)}>Record bank or manual payment</Button>}
       />
-      <div className="mb-5 grid grid-cols-2 gap-3 lg:grid-cols-5">
+      <div className="mb-6 grid grid-cols-2 gap-4 lg:grid-cols-3 xl:grid-cols-5">
         <Kpi label="Expected" value={ghs(t.expected)} icon={Banknote} context="Beds with a confirmed room" />
         <Kpi label="Collected" value={ghs(t.collected)} icon={CheckCircle2} tone="success" context={`${sum("success").length} payments`} />
         <Kpi label="Outstanding" value={ghs(t.outstanding)} icon={Clock} tone="warning" context={`Deadline ${fmtDateTime(state.settings.paymentDeadline)}`} />
@@ -64,11 +64,11 @@ export default function PaymentsPage() {
       <Card>
         <Toolbar>
           <SearchInput value={q} onChange={setQ} placeholder="Student, receipt or reference" label="Search payments" className="w-full sm:w-64" />
-          <Select aria-label="Status" className="w-36" value={status} onChange={(e) => setStatus(e.target.value)}>
+          <Select aria-label="Status" className="w-auto" value={status} onChange={(e) => setStatus(e.target.value)}>
             <option value="all">All statuses</option>
             {(Object.keys(PAYMENT_STATUS) as PaymentStatus[]).map((s) => <option key={s} value={s}>{PAYMENT_STATUS[s].label}</option>)}
           </Select>
-          <Select aria-label="Channel" className="w-40" value={channel} onChange={(e) => setChannel(e.target.value)}>
+          <Select aria-label="Channel" className="w-auto" value={channel} onChange={(e) => setChannel(e.target.value)}>
             <option value="all">All channels</option>
             {(Object.keys(CHANNEL_LABEL) as PaymentChannel[]).map((c) => <option key={c} value={c}>{CHANNEL_LABEL[c]}</option>)}
           </Select>

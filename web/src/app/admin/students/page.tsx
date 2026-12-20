@@ -71,16 +71,16 @@ export default function StudentsPage() {
       <Card>
         <Toolbar>
           <SearchInput value={q} onChange={setQ} placeholder="Name, student ID or phone" label="Search students" className="w-full sm:w-72" />
-          <Select aria-label="Level" className="w-32" value={level} onChange={(e) => setLevel(e.target.value)}>
+          <Select aria-label="Level" className="w-auto" value={level} onChange={(e) => setLevel(e.target.value)}>
             <option value="all">All levels</option>
             {[100, 200, 300, 400].map((l) => <option key={l} value={l}>Level {l}</option>)}
           </Select>
-          <Select aria-label="Gender" className="w-32" value={gender} onChange={(e) => setGender(e.target.value)}>
+          <Select aria-label="Gender" className="w-auto" value={gender} onChange={(e) => setGender(e.target.value)}>
             <option value="all">All genders</option>
             <option value="male">Male</option>
             <option value="female">Female</option>
           </Select>
-          <Select aria-label="Status" className="w-52" value={status} onChange={(e) => setStatus(e.target.value)}>
+          <Select aria-label="Status" className="w-auto" value={status} onChange={(e) => setStatus(e.target.value)}>
             <option value="all">All statuses</option>
             {(Object.keys(STUDENT_STATUS) as StudentStatus[]).filter((s) => !["checked_in", "checked_out"].includes(s)).map((s) => (
               <option key={s} value={s}>{STUDENT_STATUS[s].label}</option>
@@ -109,7 +109,7 @@ function ImportEligibleDialog({ open, onClose }: { open: boolean; onClose: () =>
       open={open}
       onClose={onClose}
       title="Import eligible-student list"
-      description="Only students on this list can register while the list is active (RA-07)."
+      description="Only students on this list can register while the list is active."
       footer={
         <>
           <Button variant="ghost" onClick={onClose}>Cancel</Button>

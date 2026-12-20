@@ -36,7 +36,7 @@ export default function WindowPage() {
 
   return (
     <>
-      <PageHeader title="Pairing window" description="Control when students can form groups and choose rooms (RA-05, RA-06)." />
+      <PageHeader title="Pairing window" description="Control when students can form groups and choose rooms." />
 
       <div className={cx("mb-5 flex flex-wrap items-center justify-between gap-4 rounded-xl px-5 py-4", banner.cls)}>
         <div className="flex items-center gap-3">
@@ -58,7 +58,7 @@ export default function WindowPage() {
         )}
       </div>
 
-      <div className="grid gap-5 lg:grid-cols-[1fr_380px]">
+      <div className="grid items-start gap-5 lg:grid-cols-[1fr_380px]">
         <Card>
           <CardHeader title="Window settings" description="Times are Ghana time (GMT)." />
           <form
