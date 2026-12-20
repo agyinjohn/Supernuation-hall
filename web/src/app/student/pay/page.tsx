@@ -20,7 +20,7 @@ export default function PayPage() {
   if (!group?.roomId)
     return (
       <div className="space-y-4">
-        <h1 className="text-xl font-semibold">Payments</h1>
+        <h1 className="text-[22px] font-semibold tracking-tight">Payments</h1>
         <Card className="p-6 text-center">
           <Lock className="mx-auto size-7 text-text-muted" aria-hidden />
           <p className="mt-3 font-medium">Payment opens once your group confirms a room</p>
@@ -37,7 +37,7 @@ export default function PayPage() {
       <div className="space-y-4">
         <Card className="p-6 text-center">
           <span className="mx-auto grid size-14 place-items-center rounded-full bg-success-soft text-success"><CheckCircle2 className="size-8" aria-hidden /></span>
-          <h1 className="mt-4 text-xl font-semibold">Payment confirmed</h1>
+          <h1 className="mt-4 text-xl font-semibold tracking-tight">Payment confirmed</h1>
           <p className="mt-1 text-sm text-text-secondary">Your bed in room {group.roomId} is secured. A receipt was sent by SMS and email.</p>
           <dl className="mx-auto mt-5 max-w-xs space-y-1.5 text-left text-sm">
             <div className="flex justify-between"><dt className="text-text-secondary">Amount</dt><dd className="font-medium tabular">{ghs(receipt.amount)}</dd></div>
@@ -56,7 +56,7 @@ export default function PayPage() {
     return (
       <Card className="space-y-4 p-6 text-center">
         <Loader2 className="mx-auto size-10 animate-spin text-primary" aria-hidden />
-        <h1 className="text-xl font-semibold">Waiting for confirmation</h1>
+        <h1 className="text-[22px] font-semibold tracking-tight">Waiting for confirmation</h1>
         <p className="text-sm text-text-secondary">
           {active.channel === "momo" ? "Approve the prompt on your phone with your Mobile Money PIN." : "Complete the card check in the payment window."} Don&apos;t close this page.
         </p>
@@ -68,7 +68,7 @@ export default function PayPage() {
 
   return (
     <div className="space-y-4">
-      <h1 className="text-xl font-semibold">Payment</h1>
+      <h1 className="text-[22px] font-semibold tracking-tight">Payment</h1>
 
       {lastFailed && (
         <div role="alert" className="flex gap-2 rounded-xl border border-danger/30 bg-danger-soft px-4 py-3 text-sm text-danger">

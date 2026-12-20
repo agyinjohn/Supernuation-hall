@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
-import { ArrowLeft, BedDouble, Hourglass, Info, Lock } from "lucide-react";
+import { ArrowLeft, BedDouble, ChevronRight, Hourglass, Info, Lock } from "lucide-react";
 import { useMe } from "@/components/student/use-me";
 import { useRun } from "@/components/ui/overlays";
 import { Button, Card, Segmented, cx } from "@/components/ui/primitives";
@@ -26,9 +26,9 @@ export default function ChooseRoom() {
     return (
       <div className="space-y-4">
         <BackLink />
-        <Card className="p-6 text-center">
-          <Info className="mx-auto size-7 text-text-muted" aria-hidden />
-          <p className="mt-3 font-medium">{blocker}</p>
+        <Card className="px-6 py-8 text-center">
+          <span className="mx-auto grid size-12 place-items-center rounded-full bg-neutral-soft text-text-secondary"><Info className="size-6" aria-hidden /></span>
+          <p className="mx-auto mt-4 max-w-xs font-medium">{blocker}</p>
           <Link href={group?.roomId ? "/student/pay" : "/student/group"} className="mt-4 inline-block">
             <Button variant="secondary">{group?.roomId ? "Go to payment" : "Go to my group"}</Button>
           </Link>
@@ -41,8 +41,8 @@ export default function ChooseRoom() {
 
 function BackLink() {
   return (
-    <Link href="/student/group" className="inline-flex items-center gap-1 text-xs text-text-secondary hover:text-text">
-      <ArrowLeft className="size-3.5" /> My group
+    <Link href="/student/group" className="-ml-1 inline-flex items-center gap-1 rounded-md px-1 py-0.5 text-sm text-text-secondary hover:text-text">
+      <ArrowLeft className="size-4" aria-hidden /> My group
     </Link>
   );
 }
@@ -68,7 +68,7 @@ function RoomList() {
     <div className="space-y-4">
       <BackLink />
       <div>
-        <h1 className="text-xl font-semibold">Choose a room</h1>
+        <h1 className="text-[22px] font-semibold tracking-tight">Choose a room</h1>
         <p className="mt-1 text-sm text-text-secondary">{roomTypeLabel(group!.type)} rooms for your group. Picking a room holds it for {state.settings.holdMinutes} minutes while you confirm.</p>
       </div>
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -87,18 +87,18 @@ function RoomList() {
                 onClick={() => run(actions.holdRoom(r.id))}
                 className={cx(
                   "flex w-full items-center gap-3 rounded-xl border bg-surface p-3 text-left transition-colors",
-                  reason ? "cursor-not-allowed border-border opacity-70" : "border-border hover:border-primary",
+                  reason ? "cursor-not-allowed border-border bg-background/60" : "border-border shadow-[0_1px_2px_rgba(16,32,24,0.04)] hover:border-primary hover:shadow-[0_0_0_3px_rgb(23_77_58/0.08)]",
                 )}
               >
                 <span className={cx("grid size-12 shrink-0 place-items-center rounded-lg", reason ? "bg-neutral-soft text-text-muted" : "bg-primary-soft text-primary")}>
                   {reason ? <Lock className="size-5" aria-hidden /> : <BedDouble className="size-5" aria-hidden />}
                 </span>
                 <span className="min-w-0 flex-1">
-                  <span className="block font-semibold">Room {r.number}</span>
+                  <span className={cx("block font-semibold", reason && "text-text-secondary")}>Room {r.number}</span>
                   <span className="block text-xs text-text-secondary">Floor {r.floor} · {roomTypeLabel(r.type)} · {ghs(state.settings.fees[r.type])} per bed</span>
                   {reason && <span className="mt-0.5 block text-xs text-text-secondary">{reason}</span>}
                 </span>
-                <RoomStatusBadge status={roomStatus(ix, r)} />
+                {reason ? <RoomStatusBadge status={roomStatus(ix, r)} /> : <ChevronRight className="size-5 text-text-muted" aria-label="Select" />}
               </button>
             </li>
           ))}

@@ -5,6 +5,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { useEffect, type ReactNode } from "react";
 import { BedDouble, Home, User, Users, Wallet } from "lucide-react";
 import { Crest } from "@/components/crest";
+import { initials } from "@/components/student/avatar";
 import { cx } from "@/components/ui/primitives";
 import { useStore } from "@/lib/store";
 
@@ -17,7 +18,7 @@ const TABS = [
 ];
 
 export function StudentShell({ children }: { children: ReactNode }) {
-  const { state } = useStore();
+  const { state, ix } = useStore();
   const pathname = usePathname();
   const router = useRouter();
   const isLogin = pathname.startsWith("/student/login");
@@ -37,30 +38,42 @@ export function StudentShell({ children }: { children: ReactNode }) {
 
   return (
     <div className="min-h-dvh bg-background">
-      <header className="sticky top-0 z-30 border-b border-border bg-primary text-white">
+      <header className="sticky top-0 z-30 bg-primary text-white shadow-[0_1px_0_rgb(0_0_0/0.08)]">
         <div className="mx-auto flex h-14 max-w-2xl items-center gap-2.5 px-4">
           <Crest className="size-8" />
-          <div className="leading-tight">
+          <div className="min-w-0 flex-1 leading-tight">
             <p className="text-sm font-semibold">Superannuation Hall</p>
-            <p className="text-[11px] text-white/70">Room allocation {state.settings.academicYear}</p>
+            <p className="text-[11px] text-white/65">Room allocation · {state.settings.academicYear}</p>
           </div>
+          <Link
+            href="/student/profile"
+            aria-label="Your profile"
+            className="grid size-9 place-items-center rounded-full bg-white/12 text-xs font-semibold ring-1 ring-white/20 transition-colors hover:bg-white/20"
+          >
+            {initials(ix.studentById.get(state.studentSession!)?.name ?? "")}
+          </Link>
         </div>
       </header>
-      <main className="mx-auto max-w-2xl px-4 pb-28 pt-5">{children}</main>
-      <nav aria-label="Student" className="fixed inset-x-0 bottom-0 z-30 border-t border-border bg-surface pb-[env(safe-area-inset-bottom)]">
-        <ul className="mx-auto grid max-w-2xl grid-cols-5">
-          {TABS.map((t) => (
-            <li key={t.href}>
-              <Link
-                href={t.href}
-                aria-current={active(t.href) ? "page" : undefined}
-                className={cx("flex flex-col items-center gap-0.5 py-2.5 text-[11px]", active(t.href) ? "font-medium text-primary" : "text-text-secondary")}
-              >
-                <t.icon className="size-5" aria-hidden />
-                {t.label}
-              </Link>
-            </li>
-          ))}
+      <main className="mx-auto max-w-2xl px-4 pb-28 pt-6">{children}</main>
+      <nav aria-label="Student" className="fixed inset-x-0 bottom-0 z-30 border-t border-border bg-surface/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-md">
+        <ul className="mx-auto grid max-w-2xl grid-cols-5 px-1">
+          {TABS.map((t) => {
+            const on = active(t.href);
+            return (
+              <li key={t.href}>
+                <Link
+                  href={t.href}
+                  aria-current={on ? "page" : undefined}
+                  className={cx("flex flex-col items-center gap-1 pb-2 pt-2 text-[11px] transition-colors", on ? "font-semibold text-primary" : "text-text-secondary hover:text-text")}
+                >
+                  <span className={cx("grid h-7 w-14 place-items-center rounded-full transition-colors", on && "bg-primary-soft")}>
+                    <t.icon className="size-[18px]" strokeWidth={on ? 2.25 : 1.75} aria-hidden />
+                  </span>
+                  {t.label}
+                </Link>
+              </li>
+            );
+          })}
         </ul>
       </nav>
     </div>

@@ -14,7 +14,7 @@ export default function MyRoom() {
   if (!group?.roomId || !room)
     return (
       <div className="space-y-4">
-        <h1 className="text-xl font-semibold">My room</h1>
+        <h1 className="text-[22px] font-semibold tracking-tight">My room</h1>
         <Card className="p-6 text-center">
           <BedDouble className="mx-auto size-7 text-text-muted" aria-hidden />
           <p className="mt-3 font-medium">No room yet</p>
@@ -29,7 +29,7 @@ export default function MyRoom() {
 
   return (
     <div className="space-y-4">
-      <h1 className="text-xl font-semibold">My room</h1>
+      <h1 className="text-[22px] font-semibold tracking-tight">My room</h1>
       {secured ? (
         <Card className="p-6 text-center">
           <span className="mx-auto grid size-14 place-items-center rounded-full bg-success-soft text-success"><ShieldCheck className="size-8" aria-hidden /></span>

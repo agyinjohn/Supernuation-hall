@@ -65,17 +65,21 @@ export default function StudentLogin() {
   const masked = phone.replace(/\D/g, "").replace(/^(\d{3})\d+(\d{2})$/, "$1 ••• ••$2");
 
   return (
-    <div className="mx-auto flex min-h-dvh max-w-md flex-col px-5 py-8">
-      <Link href="/" className="mb-8 flex flex-col items-center text-center">
-        <Crest className="size-14" />
-        <p className="mt-3 text-base font-semibold">Superannuation Hall</p>
-        <p className="text-xs text-text-secondary">Room Allocation</p>
-      </Link>
+    <div className="min-h-dvh">
+      <div className="bg-primary px-5 pb-20 pt-10 text-white">
+        <Link href="/" className="mx-auto flex max-w-md flex-col items-center text-center">
+          <Crest className="size-14" />
+          <p className="mt-3 text-lg font-semibold tracking-tight">Superannuation Hall</p>
+          <p className="text-sm text-white/70">Student room allocation</p>
+        </Link>
+      </div>
+      <div className="mx-auto -mt-12 max-w-md px-4 pb-10">
+      <div className="rounded-2xl border border-border bg-surface p-5 shadow-[0_8px_24px_-12px_rgba(16,32,24,0.18)] sm:p-6">
 
       {step === "details" ? (
         <form onSubmit={sendCode} noValidate className="space-y-4">
           <div>
-            <h1 className="text-xl font-semibold">Sign in or register</h1>
+            <h1 className="text-xl font-semibold tracking-tight">Sign in or register</h1>
             <p className="mt-1 text-sm text-text-secondary">Use your student ID and the phone number on your university record. We&apos;ll text you a code.</p>
           </div>
           <Field label="Student ID">
@@ -89,8 +93,8 @@ export default function StudentLogin() {
             {firstTime ? "Register and send code" : "Send code"}
           </Button>
 
-          <div className="rounded-xl border border-dashed border-border-strong p-3">
-            <p className="text-xs font-medium">Demo students</p>
+          <div className="rounded-xl bg-background p-3">
+            <p className="text-xs font-semibold">Demo students</p>
             <p className="mt-0.5 text-xs text-text-secondary">Tap one to fill in the details. Code: {DEMO_CODE}</p>
             <div className="mt-2 flex flex-wrap gap-1.5">
               {DEMOS.map((d) => (
@@ -98,9 +102,12 @@ export default function StudentLogin() {
                   key={d.id}
                   type="button"
                   onClick={() => { const s = ix.studentById.get(d.id)!; setStudentId(s.id); setPhone(s.phone); setError(null); }}
-                  className={cx("rounded-md bg-neutral-soft px-2 py-1 text-xs text-text-secondary hover:text-text", studentId === d.id && "bg-primary-soft text-primary")}
+                  className={cx(
+                    "rounded-full border px-2.5 py-1 text-xs transition-colors",
+                    studentId === d.id ? "border-primary bg-primary-soft text-primary" : "border-border bg-surface text-text-secondary hover:border-border-strong hover:text-text",
+                  )}
                 >
-                  {ix.studentById.get(d.id)?.name.split(" ")[0]} · {d.label}
+                  <span className="font-medium">{ix.studentById.get(d.id)?.name.split(" ")[0]}</span> · {d.label}
                 </button>
               ))}
             </div>
@@ -113,7 +120,7 @@ export default function StudentLogin() {
           </button>
           <div>
             <span className="mb-3 grid size-10 place-items-center rounded-full bg-primary-soft text-primary"><MessageSquareText className="size-5" aria-hidden /></span>
-            <h1 className="text-xl font-semibold">Enter the code we sent</h1>
+            <h1 className="text-xl font-semibold tracking-tight">Enter the code we sent</h1>
             <p className="mt-1 text-sm text-text-secondary">A 6-digit code was sent by SMS to {masked}.</p>
           </div>
           <OtpInput value={code} onChange={(v) => { setCode(v); setError(null); }} invalid={!!error} autoFocus />
@@ -129,6 +136,9 @@ export default function StudentLogin() {
           <p className="text-center text-xs text-text-muted">Demo code: {DEMO_CODE}</p>
         </form>
       )}
+      </div>
+      <p className="mt-6 text-center text-xs text-text-muted">Staff? <Link href="/login" className="font-medium text-primary hover:underline">Sign in to the admin portal</Link></p>
+      </div>
     </div>
   );
 }

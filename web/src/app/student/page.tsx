@@ -38,74 +38,124 @@ export default function StudentHome() {
     return { tone: "info", icon: Users, title: "Form your room group", body: "Create a group for the room type you want, or join a friend's group.", cta: "Get started", href: "/student/group" };
   })();
 
-  const toneCls = { success: "border-success/30 bg-success-soft", warning: "border-warning/30 bg-warning-soft", info: "border-info/20 bg-info-soft", neutral: "border-border bg-neutral-soft" }[next.tone]!;
-  const iconCls = { success: "text-success", warning: "text-warning", info: "text-info", neutral: "text-neutral" }[next.tone]!;
+  const toneCls = { success: "bg-success-soft", warning: "bg-warning-soft", info: "bg-primary-soft/60", neutral: "bg-neutral-soft" }[next.tone]!;
+  const iconCls = { success: "bg-success/15 text-success", warning: "bg-warning/15 text-warning", info: "bg-primary/10 text-primary", neutral: "bg-text-muted/15 text-neutral" }[next.tone]!;
+  const hour = new Date(now).getUTCHours(); // Ghana is on GMT all year
+  const greeting = hour < 12 ? "Good morning" : hour < 17 ? "Good afternoon" : "Good evening";
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-5">
       <div className="flex items-start justify-between gap-3">
         <div>
-          <p className="text-sm text-text-secondary">Welcome back,</p>
-          <h1 className="text-xl font-semibold">{me.name.split(" ")[0]}</h1>
+          <p className="text-sm text-text-secondary">{greeting},</p>
+          <h1 className="text-[22px] font-semibold tracking-tight">{me.name.split(" ")[0]}</h1>
         </div>
         <StudentStatusBadge status={status} short />
       </div>
 
-      <Card className="p-4">
-        <PhaseTracker status={status} full={full} />
+      <Card className="overflow-hidden">
+        <div className="px-4 pb-4 pt-5">
+          <PhaseTracker status={status} full={full} />
+        </div>
+        <section className={cx("border-t border-border p-5", toneCls)} aria-labelledby="next-step">
+          <div className="flex items-start gap-3">
+            <span className={cx("grid size-10 shrink-0 place-items-center rounded-xl", iconCls)}>
+              <next.icon className="size-5" aria-hidden />
+            </span>
+            <div className="min-w-0">
+              <h2 id="next-step" className="text-base font-semibold leading-snug">{next.title}</h2>
+              <p className="mt-1 text-sm text-text-secondary">{next.body}</p>
+            </div>
+          </div>
+          <Link href={next.href} className="mt-4 block">
+            <Button size="lg" className="w-full">{next.cta} <ArrowRight className="size-4" aria-hidden /></Button>
+          </Link>
+        </section>
       </Card>
-
-      <section className={cx("rounded-2xl border p-5", toneCls)}>
-        <next.icon className={cx("size-7", iconCls)} aria-hidden />
-        <h2 className="mt-3 text-lg font-semibold">{next.title}</h2>
-        <p className="mt-1 text-sm text-text-secondary">{next.body}</p>
-        <Link href={next.href} className="mt-4 block">
-          <Button size="lg" className="w-full">{next.cta} <ArrowRight className="size-4" aria-hidden /></Button>
-        </Link>
-      </section>
-
-      <div className="grid grid-cols-2 gap-3">
-        <Card className="p-4">
-          <p className="text-xs text-text-secondary">Phase 1 · Pairing</p>
-          <p className="mt-1 font-semibold">{ws === "open" ? "Open" : ws === "scheduled" ? "Not open yet" : "Closed"}</p>
-          <p className="mt-0.5 text-xs text-text-secondary">
-            {ws === "open" ? `Closes in ${fmtDuration(toClose)}` : ws === "scheduled" ? `Opens in ${fmtDuration(toOpen)}` : `Closed ${fmtDate(state.window.closesAt)}`}
-          </p>
-        </Card>
-        <Card className="p-4">
-          <p className="text-xs text-text-secondary">Phase 2 · Payment</p>
-          <p className="mt-1 font-semibold">{status === "secured" ? "Paid" : group?.roomId ? ghs(fee) + " due" : "After choosing a room"}</p>
-          <p className="mt-0.5 text-xs text-text-secondary">{toDeadline > 0 ? `Deadline in ${fmtDuration(toDeadline)}` : "Deadline passed"}</p>
-        </Card>
-      </div>
 
       {group?.roomId && (
         <Card className="p-4">
-          <div className="flex items-center justify-between">
-            <p className="text-sm font-medium">Room {group.roomId} · {roomTypeLabel(group.type)}</p>
-            <span className="text-xs text-text-secondary">{paidCount} of {members.length} paid</span>
+          <div className="flex items-center justify-between gap-3">
+            <div>
+              <p className="text-xs text-text-secondary">Your room</p>
+              <p className="font-semibold">Room {group.roomId} · {roomTypeLabel(group.type)}</p>
+            </div>
+            <span className="text-sm font-medium tabular">{paidCount}<span className="font-normal text-text-secondary"> of {members.length} paid</span></span>
           </div>
-          <div className="mt-2 h-2 rounded-full bg-grid">
-            <div className="h-2 rounded-full bg-chart" style={{ width: `${(paidCount / group.type) * 100}%` }} />
+          <div className="mt-3 flex gap-1" aria-hidden>
+            {Array.from({ length: group.type }, (_, i) => (
+              <span key={i} className={cx("h-1.5 flex-1 rounded-full", i < paidCount ? "bg-chart" : "bg-grid")} />
+            ))}
           </div>
-          <p className="mt-2 text-xs text-text-secondary">Each roommate pays for their own bed. Only paid beds are secured.</p>
+          <p className="mt-2.5 text-xs text-text-secondary">Each roommate pays for their own bed. Only paid beds are secured.</p>
         </Card>
       )}
 
-      <section>
-        <h2 className="mb-2 flex items-center gap-1.5 text-sm font-semibold"><Bell className="size-4" aria-hidden /> Notices</h2>
-        <ul className="space-y-2">
-          {state.notices.map((n) => (
-            <li key={n.id}>
-              <Card className="p-4">
-                <p className="font-medium">{n.title}</p>
-                <p className="mt-1 text-sm text-text-secondary">{n.body}</p>
-                <p className="mt-2 text-xs text-text-muted">{timeAgo(n.at, now)}</p>
-              </Card>
-            </li>
-          ))}
-        </ul>
+      <section aria-labelledby="dates">
+        <h2 id="dates" className="mb-2 text-sm font-semibold">Key dates</h2>
+        <Card className="divide-y divide-border">
+          <DateRow
+            icon={CalendarClock}
+            label="Phase 1 · Pairing window"
+            value={ws === "open" ? `Closes ${fmtDateTime(state.window.closesAt)}` : ws === "scheduled" ? `Opens ${fmtDateTime(state.window.opensAt)}` : `Closed ${fmtDate(state.window.closesAt)}`}
+            meta={ws === "open" ? `${fmtDuration(toClose)} left` : ws === "scheduled" ? `in ${fmtDuration(toOpen)}` : undefined}
+            tone={ws === "open" ? "success" : "muted"}
+            tag={ws === "open" ? "Open" : ws === "scheduled" ? "Soon" : "Closed"}
+          />
+          <DateRow
+            icon={Clock}
+            label="Phase 2 · Payment deadline"
+            value={fmtDateTime(state.settings.paymentDeadline)}
+            meta={status === "secured" ? undefined : toDeadline > 0 ? `${fmtDuration(toDeadline)} left` : "Passed"}
+            tone={status === "secured" ? "success" : group?.roomId ? "warning" : "muted"}
+            tag={status === "secured" ? "Paid" : group?.roomId ? `${ghs(fee)} due` : "After room"}
+          />
+        </Card>
       </section>
+
+      <section aria-labelledby="notices">
+        <h2 id="notices" className="mb-2 flex items-center gap-1.5 text-sm font-semibold"><Bell className="size-4" aria-hidden /> Notices</h2>
+        <Card className="divide-y divide-border">
+          {state.notices.map((n) => (
+            <article key={n.id} className="p-4">
+              <div className="flex items-baseline justify-between gap-3">
+                <h3 className="font-medium">{n.title}</h3>
+                <span className="shrink-0 text-xs text-text-muted">{timeAgo(n.at, now)}</span>
+              </div>
+              <p className="mt-1 text-sm text-text-secondary">{n.body}</p>
+            </article>
+          ))}
+        </Card>
+      </section>
+    </div>
+  );
+}
+
+function DateRow({
+  icon: Icon,
+  label,
+  value,
+  meta,
+  tag,
+  tone,
+}: {
+  icon: typeof Clock;
+  label: string;
+  value: string;
+  meta?: string;
+  tag: string;
+  tone: "success" | "warning" | "muted";
+}) {
+  const tagCls = { success: "bg-success-soft text-success", warning: "bg-warning-soft text-warning", muted: "bg-neutral-soft text-text-secondary" }[tone];
+  return (
+    <div className="flex items-center gap-3 p-4">
+      <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-background text-text-secondary"><Icon className="size-4" aria-hidden /></span>
+      <div className="min-w-0 flex-1">
+        <p className="text-xs text-text-secondary">{label}</p>
+        <p className="truncate text-sm font-medium">{value}</p>
+        {meta && <p className="text-xs text-text-secondary tabular">{meta}</p>}
+      </div>
+      <span className={cx("shrink-0 rounded-full px-2 py-0.5 text-xs font-medium", tagCls)}>{tag}</span>
     </div>
   );
 }
