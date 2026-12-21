@@ -100,7 +100,28 @@ export default function Dashboard() {
         {canFinance && <FeesSummary t={t} />}
       </div>
 
-      <div className="mt-4 grid gap-4 items-start xl:grid-cols-[1fr_340px]">
+      <Card className="mt-4">
+        <CardHeader title="Needs attention" description={alerts.length ? `${alerts.length} alert${alerts.length > 1 ? "s" : ""}` : "Nothing right now"} />
+        <ul className="grid gap-1 p-3 sm:grid-cols-2 xl:grid-cols-3">
+          {alerts.map((a) => (
+            <li key={a.id}>
+              <Link href={a.href} className="flex h-full items-start gap-2.5 rounded-lg px-2 py-2 text-sm hover:bg-neutral-soft">
+                <span className={cx("grid size-7 shrink-0 place-items-center rounded-md", a.tone === "danger" ? "bg-danger-soft text-danger" : "bg-warning-soft text-warning")}>
+                  <a.icon className="size-4" aria-hidden />
+                </span>
+                <span className="pt-1">{a.text}</span>
+              </Link>
+            </li>
+          ))}
+          {alerts.length === 0 && (
+            <li className="flex items-center gap-2 px-2 py-2 text-sm text-text-secondary">
+              <CheckCircle2 className="size-4 text-success" aria-hidden /> All clear
+            </li>
+          )}
+        </ul>
+      </Card>
+
+      <div className="mt-4 grid gap-4 xl:grid-cols-[1fr_340px]">
         <Card>
           <CardHeader
             title="Room map"
@@ -122,29 +143,7 @@ export default function Dashboard() {
           </div>
         </Card>
 
-        <div className="flex flex-col gap-4">
-          <WindowTracker />
-          <Card>
-            <CardHeader title="Needs attention" description={alerts.length ? `${alerts.length} alert${alerts.length > 1 ? "s" : ""}` : "Nothing right now"} />
-            <ul className="space-y-1 p-3">
-              {alerts.map((a) => (
-                <li key={a.id}>
-                  <Link href={a.href} className="flex items-start gap-2.5 rounded-lg px-2 py-2 text-sm hover:bg-neutral-soft">
-                    <span className={cx("grid size-7 shrink-0 place-items-center rounded-md", a.tone === "danger" ? "bg-danger-soft text-danger" : "bg-warning-soft text-warning")}>
-                      <a.icon className="size-4" aria-hidden />
-                    </span>
-                    <span className="pt-1">{a.text}</span>
-                  </Link>
-                </li>
-              ))}
-              {alerts.length === 0 && (
-                <li className="flex items-center gap-2 px-2 py-2 text-sm text-text-secondary">
-                  <CheckCircle2 className="size-4 text-success" aria-hidden /> All clear
-                </li>
-              )}
-            </ul>
-          </Card>
-        </div>
+        <WindowTracker />
       </div>
 
       <div className={cx("mt-4 grid gap-4", canFinance ? "lg:grid-cols-3" : "lg:grid-cols-1")}>
@@ -154,7 +153,7 @@ export default function Dashboard() {
       </div>
 
       {staff && can(staff.permissions, "maintenance") && (
-        <div className="mt-4 grid items-start gap-4 lg:grid-cols-[1fr_1fr]">
+        <div className="mt-4 grid gap-4 lg:grid-cols-[1fr_1fr]">
           <MaintenanceSummary />
           <ResidenceSummary />
         </div>
@@ -196,7 +195,7 @@ function BedStatus({ t }: { t: Totals }) {
             values[s.key] > 0 ? <div key={s.key} className={s.cls} style={{ width: `${(values[s.key] / t.beds) * 100}%` }} title={`${s.label}: ${values[s.key]}`} /> : null,
           )}
         </div>
-        <dl className="mt-4 grid grid-cols-2 gap-x-4 gap-y-3 sm:grid-cols-5">
+        <dl className="mt-4 grid grid-cols-2 gap-x-4 gap-y-3 sm:grid-cols-3 xl:grid-cols-5">
           {BED_SEGMENTS.map((s) => (
             <div key={s.key}>
               <dt className="flex items-center gap-1.5 text-xs text-text-secondary">
@@ -258,12 +257,12 @@ function WindowTracker() {
   const tone = { open: "bg-success-soft text-success", scheduled: "bg-info-soft text-info", closed: "bg-neutral-soft text-neutral" }[ws];
 
   return (
-    <Card>
+    <Card className="flex flex-col">
       <CardHeader
         title="Pairing window"
         actions={<span className={cx("inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-medium", tone)}><CalendarClock className="size-3.5" aria-hidden />{label}{state.window.extended && ws === "open" ? " · extended" : ""}</span>}
       />
-      <div className="px-5 pb-5 pt-3">
+      <div className="flex flex-1 flex-col px-5 pb-5 pt-3">
         {ws !== "closed" ? (
           <>
             <p className="text-xs text-text-secondary">{ws === "open" ? "Closes in" : "Opens in"}</p>
@@ -293,7 +292,7 @@ function WindowTracker() {
           ))}
         </dl>
         {staff && can(staff.permissions, "window", "edit") && (
-          <Link href="/admin/window" className="mt-4 block">
+          <Link href="/admin/window" className="mt-auto block pt-4">
             <Button variant="secondary" className="w-full" icon={<CalendarClock className="size-4" aria-hidden />}>Manage window</Button>
           </Link>
         )}
@@ -383,7 +382,7 @@ function MaintenanceSummary() {
         description={`${open.length} open · ${overdue.length} overdue · ${avg.toFixed(1)} days on average to fix`}
         actions={<Link href="/admin/maintenance" className="text-xs font-medium text-primary hover:underline">Job queue</Link>}
       />
-      <div className="grid gap-6 px-5 pb-5 pt-3 sm:grid-cols-2">
+      <div className="grid gap-6 px-5 pb-5 pt-3 xl:grid-cols-2">
         <div>
           <p className="mb-2 text-xs font-medium text-text-secondary">Open jobs by block</p>
           <BarList data={byBlock} title="Open maintenance jobs by block" valueHeader="Open jobs" />
