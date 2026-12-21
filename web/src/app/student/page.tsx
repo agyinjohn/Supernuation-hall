@@ -1,7 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { ArrowRight, Bell, CalendarClock, Clock, Mail, ShieldAlert, ShieldCheck, Users } from "lucide-react";
+import { ArrowRight, Bell, CalendarClock, Clock, DoorOpen, Mail, QrCode, ShieldAlert, ShieldCheck, Users, Wrench } from "lucide-react";
+import { audienceStudentIds } from "@/lib/derive";
 import { PhaseTracker } from "@/components/student/phase-tracker";
 import { useMe } from "@/components/student/use-me";
 import { Button, Card, cx } from "@/components/ui/primitives";
@@ -16,9 +17,21 @@ export default function StudentHome() {
   const toDeadline = state.settings.paymentDeadline - now;
   const paidCount = members.filter((x) => ix.paymentsByStudent.get(x.studentId)?.some((p) => p.status === "success")).length;
 
+  const paidUp = status === "secured" || status === "checked_in" || status === "checked_out";
+  const toConfirm = state.jobs.find((j) => j.reporterStudentId === me.id && j.status === "fixed");
+  const notices = state.notices.filter((n) => !n.scheduledFor && (n.audience.kind === "hall" || audienceStudentIds(state, n.audience).includes(me.id)));
+
   const next = (() => {
+    if (toConfirm)
+      return { tone: "warning", icon: Wrench, title: "Is your repair done?", body: `The technician marked "${toConfirm.title}" as fixed. Confirm it, or tell us it's still a problem.`, cta: "Check repair", href: "/student/requests" };
+    if (status === "checked_out")
+      return { tone: "neutral", icon: DoorOpen, title: "You've checked out", body: "Thanks for staying with us. Your stay and receipts stay on your profile.", cta: "View my history", href: "/student/profile" };
+    if (status === "checked_in")
+      return { tone: "success", icon: DoorOpen, title: `Welcome to room ${group?.roomId}`, body: `You checked in on ${fmtDate(me.checkIn!.at)}. If anything in your room breaks, report it with a photo.`, cta: "Report a problem", href: "/student/requests" };
+    if (status === "secured" && !me.rulesAcceptedAt)
+      return { tone: "success", icon: ShieldCheck, title: "Your bed is secured", body: `Room ${group?.roomId}. Accept the hall rules to get your allocation letter for check-in.`, cta: "Get allocation letter", href: "/student/letter" };
     if (status === "secured")
-      return { tone: "success", icon: ShieldCheck, title: "Your bed is secured", body: `Room ${group?.roomId}. Your payment is confirmed.`, cta: "View my room", href: "/student/room" };
+      return { tone: "success", icon: QrCode, title: "Ready to check in", body: `Show your allocation letter at the porters' lodge to collect the key to room ${group?.roomId}.`, cta: "Open allocation letter", href: "/student/letter" };
     if (status === "payment_processing")
       return { tone: "warning", icon: Clock, title: "Payment processing", body: "We're waiting for the payment provider to confirm. Your bed is not secured yet.", cta: "Check payment", href: "/student/pay" };
     if (status === "awaiting_payment")
@@ -106,9 +119,9 @@ export default function StudentHome() {
             icon={Clock}
             label="Phase 2 · Payment deadline"
             value={fmtDateTime(state.settings.paymentDeadline)}
-            meta={status === "secured" ? undefined : toDeadline > 0 ? `${fmtDuration(toDeadline)} left` : "Passed"}
-            tone={status === "secured" ? "success" : group?.roomId ? "warning" : "muted"}
-            tag={status === "secured" ? "Paid" : group?.roomId ? `${ghs(fee)} due` : "After room"}
+            meta={paidUp ? undefined : toDeadline > 0 ? `${fmtDuration(toDeadline)} left` : "Passed"}
+            tone={paidUp ? "success" : group?.roomId ? "warning" : "muted"}
+            tag={paidUp ? "Paid" : group?.roomId ? `${ghs(fee)} due` : "After room"}
           />
         </Card>
       </section>
@@ -116,7 +129,7 @@ export default function StudentHome() {
       <section aria-labelledby="notices">
         <h2 id="notices" className="mb-2 flex items-center gap-1.5 text-sm font-semibold"><Bell className="size-4" aria-hidden /> Notices</h2>
         <Card className="divide-y divide-border">
-          {state.notices.map((n) => (
+          {notices.map((n) => (
             <article key={n.id} className="p-4">
               <div className="flex items-baseline justify-between gap-3">
                 <h3 className="font-medium">{n.title}</h3>

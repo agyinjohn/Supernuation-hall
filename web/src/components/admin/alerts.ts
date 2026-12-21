@@ -3,7 +3,7 @@
 import { useMemo } from "react";
 import { AlertTriangle, Clock, Hourglass, Wrench, XCircle, type LucideIcon } from "lucide-react";
 import { useStore } from "@/lib/store";
-import { acceptedMembers, hasPaid, roomStatus, windowState } from "@/lib/derive";
+import { acceptedMembers, hasPaid, isOpenJob, roomStatus, windowState } from "@/lib/derive";
 import { fmtDuration } from "@/lib/format";
 
 export interface Alert {
@@ -35,6 +35,8 @@ export function useAlerts(): Alert[] {
     if (failed) out.push({ id: "failed", tone: "danger", icon: XCircle, text: `${failed} failed payments in the last 3 days`, href: "/admin/payments?status=failed" });
     const maint = state.rooms.filter((r) => roomStatus(ix, r) === "maintenance").length;
     if (maint) out.push({ id: "maint", tone: "warning", icon: Wrench, text: `${maint} rooms under maintenance`, href: "/admin/rooms?status=maintenance" });
+    const stale = state.jobs.filter((j) => isOpenJob(j) && now - j.createdAt > 7 * 86_400_000).length;
+    if (stale) out.push({ id: "stale", tone: "warning", icon: Wrench, text: `${stale} maintenance request${stale > 1 ? "s" : ""} open longer than 7 days`, href: "/admin/maintenance?status=overdue" });
     const over = state.groups.filter((g) => g.roomId && acceptedMembers(g).length > g.type).length;
     if (over) out.push({ id: "over", tone: "danger", icon: AlertTriangle, text: `${over} rooms over capacity`, href: "/admin/allocations" });
     return out;

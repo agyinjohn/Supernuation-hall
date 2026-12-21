@@ -24,6 +24,10 @@ import {
   UsersRound,
   X,
   type LucideIcon,
+  DoorOpen,
+  History,
+  Megaphone,
+  Wrench,
 } from "lucide-react";
 import { Wordmark } from "@/components/crest";
 import { cx } from "@/components/ui/primitives";
@@ -65,6 +69,15 @@ const NAV: { group: string; items: NavItem[] }[] = [
   },
   { group: "Finance", items: [{ href: "/admin/payments", label: "Payments", icon: Banknote, module: "payments" }] },
   {
+    group: "Residence",
+    items: [
+      { href: "/admin/checkin", label: "Check-in & out", icon: DoorOpen, module: "checkin" },
+      { href: "/admin/maintenance", label: "Maintenance", icon: Wrench, module: "maintenance" },
+      { href: "/admin/notices", label: "Notices", icon: Megaphone, module: "notices" },
+      { href: "/admin/history", label: "Resident history", icon: History, module: "history" },
+    ],
+  },
+  {
     group: "Administration",
     items: [
       { href: "/admin/fees", label: "Fees & deadline", icon: Receipt, module: "fees" },
@@ -88,6 +101,12 @@ export function AdminShell({ children }: { children: ReactNode }) {
     () => (staff ? NAV.map((g) => ({ ...g, items: g.items.filter((i) => can(staff.permissions, i.module)) })).filter((g) => g.items.length) : []),
     [staff],
   );
+
+  // Porters and technicians have no dashboard: land them on their first allowed page.
+  const home = nav[0]?.items[0]?.href;
+  useEffect(() => {
+    if (staff && pathname === "/admin" && !can(staff.permissions, "dashboard") && home) router.replace(home);
+  }, [staff, pathname, home, router]);
 
   if (!staff) return null;
 

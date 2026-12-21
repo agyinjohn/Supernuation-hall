@@ -17,7 +17,18 @@ import type {
   Staff,
   Student,
   AuditEntry,
+  CheckRecord,
+  Condition,
+  JobCategory,
+  JobPriority,
+  JobSource,
+  JobStatus,
+  MaintenanceJob,
+  RecurringJob,
+  Residency,
 } from "./types";
+import { INVENTORY } from "./inventory";
+import { audienceStudentIds } from "./derive";
 
 function rng(seed: number) {
   let a = seed;
@@ -45,6 +56,7 @@ export const DEMO_STUDENTS = {
   awaitingPayment: "10900003",
   secured: "10900004",
   unregistered: "10900005",
+  checkedIn: "10900006",
 } as const;
 
 export function createSeed(now: number): HallState {
@@ -89,7 +101,7 @@ export function createSeed(now: number): HallState {
 
   // Students
   const students: Student[] = [];
-  let seq = 6;
+  let seq = 7;
   const makeStudent = (gender: Gender, overrides: Partial<Student> = {}): Student => {
     const first = gender === "male" ? pick(MALE) : pick(FEMALE);
     const last = pick(SURNAMES);
@@ -116,6 +128,7 @@ export function createSeed(now: number): HallState {
   makeStudent("female", { id: DEMO_STUDENTS.awaitingPayment, name: "Ama Owusu", phone: "0244000003", email: "ama.owusu@st.ug.edu.gh", level: 200, registered: true });
   makeStudent("female", { id: DEMO_STUDENTS.secured, name: "Abena Asante", phone: "0244000004", email: "abena.asante@st.ug.edu.gh", level: 400, registered: true });
   makeStudent("male", { id: DEMO_STUDENTS.unregistered, name: "Kwame Osei", phone: "0244000005", email: "kwame.osei@st.ug.edu.gh", level: 100, registered: false });
+  makeStudent("female", { id: DEMO_STUDENTS.checkedIn, name: "Efua Nkrumah", phone: "0244000006", email: "efua.nkrumah@st.ug.edu.gh", level: 300, programme: "BSc Nursing", registered: true });
   for (let i = 0; i < 175; i++) makeStudent("male");
   for (let i = 0; i < 175; i++) makeStudent("female");
   // A few students not on the eligibility list.
@@ -228,6 +241,34 @@ export function createSeed(now: number): HallState {
   pay(DEMO_STUDENTS.secured, settings.fees[2], now - 18 * HOUR, "success", "momo");
   pay(abenaFriend, settings.fees[2], now - 16 * HOUR, "success", "card");
 
+  // Efua: checked in to a 4-in-1 with her roommates (Release 2 demo).
+  const efuaRoom = rooms.find((x) => x.gender === "female" && x.type === 4 && x.manualStatus === "open" && !groups.some((g) => g.roomId === x.id || g.hold?.roomId === x.id))!;
+  const efuaFriends = freeStudents("female").slice(0, 3).map((s) => s.id);
+  const efuaGroup = makeGroup(4, [DEMO_STUDENTS.checkedIn, ...efuaFriends], { roomId: efuaRoom.id, confirmedAt: now - 9 * DAY });
+  efuaGroup.members.forEach((m, i) => pay(m.studentId, settings.fees[4], now - 8 * DAY + i * HOUR, "success", i % 2 ? "card" : "momo"));
+
+  const porters = ["Mr. Joseph Addo", "Mrs. Efua Danquah"];
+  const checkRecord = (at: number, roomType: number): CheckRecord => {
+    const condition: Record<string, Condition> = {};
+    for (const item of INVENTORY) condition[item] = r() < 0.12 ? "fair" : "good";
+    return { at, by: pick(porters), keys: 1, keyTag: `K-${String(Math.floor(r() * 900) + 100)}`, condition, photos: r() < 0.6 ? Math.ceil(r() * 3) : 0, notes: roomType > 3 && r() < 0.2 ? "Window latch stiff, works." : undefined };
+  };
+  // Early arrivals: some fully paid rooms are already checked in.
+  const paidIds = new Set(payments.filter((p) => p.status === "success").map((p) => p.studentId));
+  for (const g of groups) {
+    if (!g.roomId) continue;
+    const all = g.members.every((m) => paidIds.has(m.studentId));
+    const isEfua = g.id === efuaGroup.id;
+    if (!isEfua && (!all || r() > 0.2 || g.members.some((m) => Object.values(DEMO_STUDENTS).includes(m.studentId as never)))) continue;
+    const base = isEfua ? now - 6 * DAY : now - (1 + r() * 5) * DAY;
+    g.members.forEach((m, i) => {
+      const st = students.find((x) => x.id === m.studentId)!;
+      st.checkIn = checkRecord(base + i * 25 * MIN, g.type);
+      st.rulesAcceptedAt = base - 2 * HOUR;
+    });
+  }
+  students.find((x) => x.id === DEMO_STUDENTS.secured)!.rulesAcceptedAt = undefined;
+
   payments.sort((a, b) => b.createdAt - a.createdAt);
 
   const staff: Staff[] = [
@@ -236,8 +277,127 @@ export function createSeed(now: number): HallState {
     { id: "st3", name: "Mr. Samuel Tetteh", email: "bursar@superannuation.ug.edu.gh", role: "finance_officer", blocks: [], active: true, lastActiveAt: now - 40 * MIN, permissions: ROLE_TEMPLATES.finance_officer },
     { id: "st4", name: "Mr. Joseph Addo", email: "porter.a@superannuation.ug.edu.gh", role: "porter", blocks: ["A"], active: true, lastActiveAt: now - DAY, permissions: ROLE_TEMPLATES.porter },
     { id: "st5", name: "Prof. Grace Ofori", email: "dean.students@ug.edu.gh", role: "executive", blocks: [], active: true, lastActiveAt: now - 3 * DAY, permissions: ROLE_TEMPLATES.executive },
-    { id: "st6", name: "Mr. Bernard Kumi", email: "works@superannuation.ug.edu.gh", role: "maintenance_supervisor", blocks: [], active: false, lastActiveAt: now - 9 * DAY, permissions: ROLE_TEMPLATES.maintenance_supervisor },
+    { id: "st6", name: "Mr. Bernard Kumi", email: "works@superannuation.ug.edu.gh", role: "maintenance_supervisor", blocks: [], active: true, lastActiveAt: now - 3 * HOUR, permissions: ROLE_TEMPLATES.maintenance_supervisor },
+    { id: "st7", name: "Mr. Kojo Asare", email: "k.asare@superannuation.ug.edu.gh", role: "technician", blocks: [], active: true, lastActiveAt: now - 50 * MIN, permissions: ROLE_TEMPLATES.technician },
+    { id: "st8", name: "Mr. Isaac Larbi", email: "i.larbi@superannuation.ug.edu.gh", role: "technician", blocks: [], active: true, lastActiveAt: now - 4 * HOUR, permissions: ROLE_TEMPLATES.technician },
+    { id: "st9", name: "Ms. Rita Annan", email: "r.annan@superannuation.ug.edu.gh", role: "technician", blocks: ["C", "D"], active: true, lastActiveAt: now - 26 * HOUR, permissions: ROLE_TEMPLATES.technician },
+    { id: "st10", name: "Mr. Paul Mensah", email: "p.mensah@superannuation.ug.edu.gh", role: "porter", blocks: ["C", "D"], active: false, lastActiveAt: now - 40 * DAY, permissions: ROLE_TEMPLATES.porter },
   ];
+
+  /* ---------- Maintenance (MT-01 to MT-09) ---------- */
+  const tech: Record<JobCategory, string> = { plumbing: "st7", electrical: "st8", carpentry: "st9", furniture: "st9", cleaning: "st7" };
+  const staffName = (id?: string) => staff.find((x) => x.id === id)?.name ?? "";
+  const jobs: MaintenanceJob[] = [];
+  let jseq = 1;
+  const addJob = (j: {
+    roomId: string; category: JobCategory; priority: JobPriority; status: JobStatus; title: string; description: string;
+    source: JobSource; ageHours: number; reporter?: string; unusable?: boolean; parts?: { item: string; cost: number }[]; photos?: number;
+  }) => {
+    const createdAt = now - j.ageHours * HOUR;
+    const reporterStudent = j.source === "student" ? (j.reporter ?? groups.find((g) => g.roomId === j.roomId)?.members[0]?.studentId) : undefined;
+    const reporterName = reporterStudent ? students.find((x) => x.id === reporterStudent)?.name ?? "Student" : j.source === "recurring" ? "Recurring schedule" : j.source === "checkout" ? "Mr. Joseph Addo" : "Mr. Bernard Kumi";
+    const assigneeId = j.status === "open" ? undefined : tech[j.category];
+    const events: MaintenanceJob["events"] = [{ at: createdAt, actor: reporterName, text: j.source === "student" ? "Reported by student" : j.source === "inspection" ? "Logged during inspection" : j.source === "checkout" ? "Logged at check-out" : "Created from recurring schedule", status: "open" }];
+    const flow: JobStatus[] = ["assigned", "in_progress", "waiting_parts", "fixed", "closed"];
+    const stop = flow.indexOf(j.status);
+    const steps = j.status === "fixed" || j.status === "closed" ? flow.filter((x) => x !== "waiting_parts").slice(0, flow.filter((x) => x !== "waiting_parts").indexOf(j.status) + 1) : flow.slice(0, stop + 1);
+    const span = j.ageHours * HOUR * 0.85;
+    steps.forEach((st, i) => {
+      const at = createdAt + (span * (i + 1)) / (steps.length + 0.5);
+      const text = st === "assigned" ? `Assigned to ${staffName(assigneeId)}` : st === "in_progress" ? "Work started" : st === "waiting_parts" ? "Waiting for parts" : st === "fixed" ? "Marked fixed" : "Closed";
+      events.push({ at, actor: st === "assigned" ? "Mr. Bernard Kumi" : st === "closed" && reporterStudent ? reporterName : staffName(assigneeId), text, status: st });
+    });
+    const last = events[events.length - 1].at;
+    jobs.push({
+      id: `job${jseq}`, code: `MT-${String(jseq++).padStart(4, "0")}`, roomId: j.roomId, category: j.category, priority: j.priority, status: j.status,
+      title: j.title, description: j.description, source: j.source, reporterName, reporterStudentId: reporterStudent, assigneeId,
+      createdAt, updatedAt: last, fixedAt: steps.includes("fixed") ? events.find((e) => e.status === "fixed")!.at : undefined,
+      closedAt: j.status === "closed" ? last : undefined, roomUnusable: !!j.unusable, parts: j.parts ?? [], photos: j.photos ?? (j.source === "student" ? 1 : 0), events,
+    });
+    return jobs[jobs.length - 1];
+  };
+  const b203 = addJob({ roomId: "B203", category: "plumbing", priority: "urgent", status: "in_progress", title: "Leaking pipe in bathroom", description: "Water leaking from the pipe under the sink and spreading to the floor.", source: "inspection", ageHours: 6.2, unusable: true, photos: 2 });
+  const d307 = addJob({ roomId: "D307", category: "electrical", priority: "high", status: "waiting_parts", title: "Sockets not working", description: "No power at any socket. Breaker trips when reset.", source: "inspection", ageHours: 74, unusable: true, parts: [{ item: "Breaker (32A)", cost: 180 }] });
+  rooms.find((x) => x.id === "B203")!.statusJobId = b203.id;
+  rooms.find((x) => x.id === "D307")!.statusJobId = d307.id;
+  addJob({ roomId: efuaRoom.id, category: "furniture", priority: "normal", status: "fixed", title: "Wardrobe door off its hinge", description: "The left wardrobe door has come off its top hinge and won't close.", source: "student", reporter: DEMO_STUDENTS.checkedIn, ageHours: 52, parts: [{ item: "Hinge set", cost: 35 }], photos: 1 });
+  addJob({ roomId: efuaRoom.id, category: "electrical", priority: "low", status: "closed", title: "Bulb out over study desk", description: "Desk light bulb blown.", source: "student", reporter: DEMO_STUDENTS.checkedIn, ageHours: 130, parts: [{ item: "LED bulb", cost: 25 }] });
+
+  const templates: [JobCategory, string, string][] = [
+    ["plumbing", "Shower not draining", "Water stays in the shower tray for a long time."],
+    ["plumbing", "Toilet cistern keeps running", "Cistern refills constantly."],
+    ["electrical", "Ceiling fan not working", "Fan doesn't turn on at any speed."],
+    ["electrical", "Flickering light", "Room light flickers on and off."],
+    ["carpentry", "Door lock stiff", "Key turns with difficulty; worried it will jam."],
+    ["carpentry", "Window won't close", "Window frame is warped and doesn't shut fully."],
+    ["furniture", "Broken chair", "Back of the study chair has come loose."],
+    ["furniture", "Bed slat broken", "One slat under the mattress has cracked."],
+    ["cleaning", "Corridor bin overflowing", "Bin outside the room has not been emptied."],
+    ["cleaning", "Mould on bathroom ceiling", "Black mould patch above the shower."],
+  ];
+  const statuses: JobStatus[] = ["open", "open", "assigned", "in_progress", "waiting_parts", "fixed", "closed", "closed", "closed", "assigned", "open", "in_progress", "closed", "closed", "fixed", "closed", "open", "closed"];
+  const prios: JobPriority[] = ["normal", "high", "normal", "low", "urgent", "normal", "high", "low"];
+  const taken = groups.filter((g) => g.roomId).map((g) => g.roomId!);
+  statuses.forEach((st, i) => {
+    const [category, title, description] = templates[i % templates.length];
+    const roomId = taken[(i * 7 + 3) % taken.length];
+    const old = st === "closed" ? 60 + r() * 400 : st === "open" && i % 3 === 0 ? 24 * 9 + r() * 48 : 4 + r() * 120;
+    addJob({
+      roomId, category, priority: prios[i % prios.length], status: st, title, description,
+      source: i % 5 === 0 ? "inspection" : i % 7 === 0 ? "checkout" : "student", ageHours: old,
+      parts: st === "closed" || st === "fixed" ? [{ item: category === "plumbing" ? "Washer and fittings" : category === "electrical" ? "Switch / bulb" : category === "cleaning" ? "Cleaning supplies" : "Hardware", cost: Math.round(20 + r() * 160) }] : [],
+    });
+  });
+  jobs.sort((a, b) => b.createdAt - a.createdAt);
+
+  const recurring: RecurringJob[] = [
+    { id: "rc1", title: "Fumigation", category: "cleaning", scope: "All blocks", every: "termly", nextDue: now + 18 * DAY, lastDone: now - 102 * DAY, assigneeId: "st7" },
+    { id: "rc2", title: "Water tank cleaning", category: "plumbing", scope: "All blocks", every: "quarterly", nextDue: now + 4 * DAY, lastDone: now - 86 * DAY, assigneeId: "st7" },
+    { id: "rc3", title: "Fire extinguisher check", category: "electrical", scope: "All blocks", every: "monthly", nextDue: now - 2 * DAY, lastDone: now - 32 * DAY, assigneeId: "st8" },
+    { id: "rc4", title: "Door and window inspection", category: "carpentry", scope: "Blocks C and D", every: "termly", nextDue: now + 35 * DAY, lastDone: now - 85 * DAY, assigneeId: "st9" },
+  ];
+
+  /* ---------- Resident history (RH-01 to RH-05) ---------- */
+  const residents: Residency[] = [];
+  const pastYears = [
+    { year: "2024/2025", start: Date.UTC(2024, 7, 12, 9), end: Date.UTC(2025, 4, 24, 12), fees: { 1: 950, 2: 700, 3: 550, 4: 400 } as Record<RoomType, number>, back: 2 },
+    { year: "2025/2026", start: Date.UTC(2025, 7, 11, 9), end: Date.UTC(2026, 4, 23, 12), fees: { 1: 1100, 2: 820, 3: 640, 4: 460 } as Record<RoomType, number>, back: 1 },
+  ];
+  const NOTES = ["Broken chair at check-out. Charged GHS 150.", "Written warning: noise after quiet hours.", "Lost room key. Replacement charged GHS 50.", "Wall marks at check-out. Charged GHS 80."];
+  let alum = 1;
+  for (const py of pastYears) {
+    // Current students who were here that year (at a lower level).
+    const returning = students.filter((st) => st.level - py.back * 100 >= 100 && (Object.values(DEMO_STUDENTS).includes(st.id as never) ? st.id === DEMO_STUDENTS.secured || (st.id === DEMO_STUDENTS.checkedIn && py.back === 1) : r() < 0.4));
+    const pool: Record<"male" | "female", Student[]> = { male: returning.filter((x) => x.gender === "male"), female: returning.filter((x) => x.gender === "female") };
+    let rseq = 1;
+    for (const room of rooms) {
+      if (room.id === "A101" || room.id === "B105") continue;
+      for (let bed = 0; bed < room.type; bed++) {
+        if (r() < 0.07) continue;
+        const gender = room.gender as Gender;
+        const st = pool[gender].shift();
+        const first = gender === "male" ? pick(MALE) : pick(FEMALE);
+        const last = pick(SURNAMES);
+        const checkInAt = py.start + Math.floor(r() * 9) * DAY + Math.floor(r() * 8) * HOUR;
+        const leftEarly = r() < 0.04;
+        residents.push({
+          id: `rs-${py.year.slice(2, 4)}-${rseq}`,
+          academicYear: py.year,
+          studentId: st?.id ?? `1080${String(alum++).padStart(4, "0")}`,
+          name: st?.name ?? `${first} ${last}`,
+          gender,
+          level: (st ? st.level - py.back * 100 : pick([100, 200, 300, 400] as Level[])) as Level,
+          programme: st?.programme ?? pick(PROGRAMMES),
+          roomId: room.id,
+          checkInAt,
+          checkOutAt: leftEarly ? checkInAt + (60 + Math.floor(r() * 90)) * DAY : py.end + Math.floor(r() * 5) * DAY,
+          amountPaid: py.fees[room.type],
+          receiptNo: `SH-${py.year.slice(2, 4)}${py.year.slice(7, 9)}-${String(rseq++).padStart(5, "0")}`,
+          notes: r() < 0.05 ? [pick(NOTES)] : [],
+        });
+      }
+    }
+  }
 
   const opensAt = now - 12 * DAY;
   const closesAt = now + 2 * DAY + 14 * HOUR + 32 * MIN;
@@ -252,7 +412,7 @@ export function createSeed(now: number): HallState {
     { id: "au7", at: now - 4 * HOUR, actor: "Mr. Samuel Tetteh", role: "finance_officer", action: "Recorded bank payment", target: "Student 10900121", reason: "Bank deposit slip GCB-88812" },
   ].sort((a, b) => b.at - a.at) as AuditEntry[];
 
-  return {
+  const state: HallState = {
     blocks,
     rooms,
     students,
@@ -274,9 +434,20 @@ export function createSeed(now: number): HallState {
     audit,
     settings,
     notices: [
-      { id: "n1", at: now - 3 * HOUR, title: "Pairing window is open", body: "Form your group and choose a room before the window closes. Your bed is only secured once you pay." },
-      { id: "n2", at: now - 26 * HOUR, title: "Room fees for 2026/2027", body: "1 in 1: GHS 1,200 · 2 in 1: GHS 900 · 3 in 1: GHS 700 · 4 in 1: GHS 500, per bed." },
+      { id: "n4", at: now - 50 * MIN, title: "Water off in Block C tomorrow", body: "Water will be off in Block C from 9 am to 1 pm on Tuesday while the tank is cleaned. Please store water tonight.", audience: { kind: "block", blockId: "C" }, channels: ["app", "sms"], recipients: 0, delivered: 0, failed: 0, sentBy: "Mr. Bernard Kumi" },
+      { id: "n1", at: now - 3 * HOUR, title: "Pairing window is open", body: "Form your group and choose a room before the window closes. Your bed is only secured once you pay.", audience: { kind: "hall" }, channels: ["app", "sms", "email"], recipients: 0, delivered: 0, failed: 0, sentBy: "Dr. Kwesi Ampofo" },
+      { id: "n2", at: now - 26 * HOUR, title: "Room fees for 2026/2027", body: "Fees are per bed: 1 in 1 GHS 1,200, 2 in 1 GHS 900, 3 in 1 GHS 700, 4 in 1 GHS 500.", audience: { kind: "hall" }, channels: ["app", "email"], recipients: 0, delivered: 0, failed: 0, sentBy: "Dr. Kwesi Ampofo" },
+      { id: "n3", at: now - 4 * DAY, title: "Check-in desk hours", body: "Early arrivals can check in at the porters' lodge from 8 am to 6 pm. Bring your allocation letter or student ID.", audience: { kind: "hall" }, channels: ["app"], recipients: 0, delivered: 0, failed: 0, sentBy: "Mrs. Efua Danquah" },
     ],
+    jobs,
+    recurring,
+    residents,
     seededAt: now,
   };
+  for (const n of state.notices) {
+    n.recipients = audienceStudentIds(state, n.audience).length;
+    n.failed = n.channels.includes("sms") ? Math.round(n.recipients * 0.02) : 0;
+    n.delivered = n.recipients - n.failed;
+  }
+  return state;
 }

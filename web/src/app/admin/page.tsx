@@ -12,6 +12,7 @@ import {
   Shuffle,
   Users,
   Wallet,
+  LogIn,
   type LucideIcon,
 } from "lucide-react";
 import { useAlerts } from "@/components/admin/alerts";
@@ -20,7 +21,7 @@ import { Kpi } from "@/components/admin/kpi";
 import { RoomDrawer } from "@/components/admin/room-drawer";
 import { RoomLegend, RoomMap } from "@/components/admin/room-map";
 import { Button, Card, CardHeader, PageHeader, Segmented, Select, cx } from "@/components/ui/primitives";
-import { acceptedMembers, hasPaid, isFull, roomStatus, totals, windowState, type Totals } from "@/lib/derive";
+import { acceptedMembers, hasPaid, isFull, isOpenJob, isOverdue, roomStatus, totals, windowState, type Totals } from "@/lib/derive";
 import { CHANNEL_LABEL, fmtDate, fmtDateTime, fmtDuration, fmtNum, fmtTime, ghs, pct, splitDuration, timeAgo } from "@/lib/format";
 import { can } from "@/lib/roles";
 import { useStore } from "@/lib/store";
@@ -151,6 +152,13 @@ export default function Dashboard() {
         {canFinance && <Channels scoped={scoped} />}
         <OccupancyByBlock />
       </div>
+
+      {staff && can(staff.permissions, "maintenance") && (
+        <div className="mt-4 grid items-start gap-4 lg:grid-cols-[1fr_1fr]">
+          <MaintenanceSummary />
+          <ResidenceSummary />
+        </div>
+      )}
 
       <div className="mt-4 grid gap-4 items-start lg:grid-cols-2">
         {canFinance && <UnpaidList scoped={scoped} />}
@@ -356,6 +364,80 @@ function OccupancyByBlock() {
   );
 }
 
+/** ED-07: maintenance figures, by block and by technician. */
+function MaintenanceSummary() {
+  const { state, now } = useStore();
+  const open = state.jobs.filter(isOpenJob);
+  const overdue = open.filter((j) => isOverdue(j, now));
+  const fixed = state.jobs.filter((j) => j.fixedAt);
+  const avg = fixed.length ? fixed.reduce((a, j) => a + (j.fixedAt! - j.createdAt), 0) / fixed.length / 86_400_000 : 0;
+  const byBlock = state.blocks.map((b) => {
+    const n = open.filter((j) => j.roomId.startsWith(b.id)).length;
+    return { label: b.name, value: n, display: String(n), sub: `${overdue.filter((j) => j.roomId.startsWith(b.id)).length} overdue` };
+  });
+  const techs = state.staff.filter((x) => x.role === "technician" && x.active);
+  return (
+    <Card>
+      <CardHeader
+        title="Maintenance"
+        description={`${open.length} open · ${overdue.length} overdue · ${avg.toFixed(1)} days on average to fix`}
+        actions={<Link href="/admin/maintenance" className="text-xs font-medium text-primary hover:underline">Job queue</Link>}
+      />
+      <div className="grid gap-6 px-5 pb-5 pt-3 sm:grid-cols-2">
+        <div>
+          <p className="mb-2 text-xs font-medium text-text-secondary">Open jobs by block</p>
+          <BarList data={byBlock} title="Open maintenance jobs by block" valueHeader="Open jobs" />
+        </div>
+        <div>
+          <p className="mb-2 text-xs font-medium text-text-secondary">By technician</p>
+          <ul className="divide-y divide-border text-sm">
+            {techs.map((t) => {
+              const mine = state.jobs.filter((j) => j.assigneeId === t.id);
+              return (
+                <li key={t.id} className="flex items-center justify-between gap-2 py-2">
+                  <span className="truncate">{t.name}</span>
+                  <span className="shrink-0 text-xs text-text-secondary tabular"><span className="font-medium text-text">{mine.filter(isOpenJob).length}</span> open · {mine.filter((j) => j.fixedAt).length} fixed</span>
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      </div>
+    </Card>
+  );
+}
+
+function ResidenceSummary() {
+  const { state, ix, now } = useStore();
+  const allocated = state.students.filter((s) => ix.groupByStudent.get(s.id)?.roomId);
+  const arriving = allocated.filter((s) => hasPaid(ix, s.id) && !s.checkIn).length;
+  const inRes = allocated.filter((s) => s.checkIn && !s.checkOut);
+  const recent = [...inRes].sort((a, b) => b.checkIn!.at - a.checkIn!.at).slice(0, 4);
+  return (
+    <Card>
+      <CardHeader
+        title="Check-in"
+        description={`${inRes.length} in residence · ${arriving} paid students still to arrive`}
+        actions={<Link href="/admin/checkin" className="text-xs font-medium text-primary hover:underline">Check-in desk</Link>}
+      />
+      <div className="px-5 pb-5 pt-3">
+        <div className="mb-1 flex justify-between text-xs text-text-secondary"><span>Arrived</span><span className="tabular">{inRes.length} of {inRes.length + arriving}</span></div>
+        <div className="h-1.5 overflow-hidden rounded-full bg-grid" aria-hidden>
+          <div className="h-full rounded-full bg-chart" style={{ width: `${inRes.length + arriving ? (inRes.length / (inRes.length + arriving)) * 100 : 0}%` }} />
+        </div>
+        <ul className="mt-4 divide-y divide-border text-sm">
+          {recent.map((s) => (
+            <li key={s.id} className="flex items-center justify-between gap-2 py-2">
+              <span className="truncate">{s.name} <span className="text-text-secondary">· {ix.groupByStudent.get(s.id)?.roomId}</span></span>
+              <span className="shrink-0 text-xs text-text-secondary">{timeAgo(s.checkIn!.at, now)}</span>
+            </li>
+          ))}
+        </ul>
+      </div>
+    </Card>
+  );
+}
+
 function UnpaidList({ scoped }: { scoped: HallState }) {
   const { state, ix, now } = useStore();
   const rows = scoped.groups
@@ -407,6 +489,9 @@ function ActivityFeed() {
     for (const g of state.groups) {
       if (g.confirmedAt) out.push({ at: g.confirmedAt, icon: Users, tone: "text-info", text: `${g.code} confirmed room ${g.roomId}` });
     }
+    for (const st of state.students) {
+      if (st.checkIn) out.push({ at: st.checkIn.at, icon: LogIn, tone: "text-success", text: `${st.name} checked in to ${ix.groupByStudent.get(st.id)?.roomId}` });
+    }
     for (const a of state.audit.slice(0, 15)) {
       out.push({ at: a.at, icon: Shuffle, tone: "text-text-secondary", text: `${a.actor}: ${a.action.toLowerCase()} · ${a.target}` });
     }
@@ -414,7 +499,7 @@ function ActivityFeed() {
   }, [state, ix]);
   return (
     <Card>
-      <CardHeader title="Recent activity" description="Payments, room confirmations and staff actions" actions={<Link href="/admin/audit" className="text-xs font-medium text-primary hover:underline">Audit log</Link>} />
+      <CardHeader title="Recent activity" description="Payments, room confirmations, check-ins and staff actions" actions={<Link href="/admin/audit" className="text-xs font-medium text-primary hover:underline">Audit log</Link>} />
       <ul className="p-3">
         {items.map((i, n) => (
           <li key={n} className="flex items-start gap-3 rounded-lg px-2 py-2">

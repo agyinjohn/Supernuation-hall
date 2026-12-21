@@ -34,11 +34,11 @@ export function StudentShell({ children }: { children: ReactNode }) {
   const active = (href: string) =>
     href === "/student"
       ? pathname === "/student"
-      : pathname === href || pathname.startsWith(`${href}/`) || (href === "/student/group" && pathname.startsWith("/student/rooms"));
+      : pathname === href || pathname.startsWith(`${href}/`) || (href === "/student/group" && pathname.startsWith("/student/rooms")) || (href === "/student/room" && (pathname.startsWith("/student/letter") || pathname.startsWith("/student/requests")));
 
   return (
     <div className="min-h-dvh bg-background">
-      <header className="sticky top-0 z-30 bg-primary text-white shadow-[0_1px_0_rgb(0_0_0/0.08)]">
+      <header className="sticky top-0 z-30 bg-primary text-white shadow-[0_1px_0_rgb(0_0_0/0.08)] print:hidden">
         <div className="mx-auto flex h-14 max-w-2xl items-center gap-2.5 px-4">
           <Crest className="size-8" />
           <div className="min-w-0 flex-1 leading-tight">
@@ -55,7 +55,7 @@ export function StudentShell({ children }: { children: ReactNode }) {
         </div>
       </header>
       <main className="mx-auto max-w-2xl px-4 pb-28 pt-6">{children}</main>
-      <nav aria-label="Student" className="fixed inset-x-0 bottom-0 z-30 border-t border-border bg-surface/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-md">
+      <nav aria-label="Student" className="print:hidden fixed inset-x-0 bottom-0 z-30 border-t border-border bg-surface/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-md">
         <ul className="mx-auto grid max-w-2xl grid-cols-5 px-1">
           {TABS.map((t) => {
             const on = active(t.href);

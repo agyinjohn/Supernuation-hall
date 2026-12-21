@@ -54,6 +54,8 @@ export interface Room {
   manualStatus: RoomManualStatus;
   /** Why a room is reserved or under maintenance. */
   statusNote?: string;
+  /** Maintenance job that put the room out of use (MT-09). */
+  statusJobId?: string;
 }
 
 export interface Student {
@@ -66,7 +68,27 @@ export interface Student {
   programme: string;
   eligible: boolean;
   registered: boolean;
-  checkedInAt?: number;
+  /** Arrival record for the current year (VA-07). */
+  checkIn?: CheckRecord;
+  /** Departure record for the current year (VA-08). */
+  checkOut?: CheckRecord;
+  /** When the student accepted the hall rules and roommate agreement (VA-06). */
+  rulesAcceptedAt?: number;
+}
+
+/* ---------- Check-in and check-out (VA-07, VA-08) ---------- */
+
+export type Condition = "good" | "fair" | "damaged" | "missing";
+
+export interface CheckRecord {
+  at: number;
+  /** Staff name. */
+  by: string;
+  keys: number;
+  keyTag: string;
+  condition: Record<string, Condition>;
+  photos: number;
+  notes?: string;
 }
 
 export type MemberState = "accepted" | "invited";
@@ -144,6 +166,10 @@ export type StaffRole =
 
 export type Module =
   | "dashboard"
+  | "checkin"
+  | "maintenance"
+  | "notices"
+  | "history"
   | "blocks"
   | "rooms"
   | "students"
@@ -190,11 +216,95 @@ export interface Settings {
   eligibilityListActive: boolean;
 }
 
+export type NoticeChannel = "app" | "sms" | "email";
+export type NoticeAudience =
+  | { kind: "hall" }
+  | { kind: "block"; blockId: string }
+  | { kind: "room"; roomId: string }
+  | { kind: "group"; groupId: string };
+
 export interface Notice {
   id: string;
   at: number;
   title: string;
   body: string;
+  audience: NoticeAudience;
+  channels: NoticeChannel[];
+  recipients: number;
+  delivered: number;
+  failed: number;
+  sentBy: string;
+  /** Set when the notice is scheduled for later. */
+  scheduledFor?: number;
+}
+
+/* ---------- Maintenance (VA-09, MT-01 to MT-09) ---------- */
+
+export type JobStatus = "open" | "assigned" | "in_progress" | "waiting_parts" | "fixed" | "closed";
+export type JobPriority = "urgent" | "high" | "normal" | "low";
+export type JobCategory = "plumbing" | "electrical" | "carpentry" | "furniture" | "cleaning";
+export type JobSource = "student" | "inspection" | "checkout" | "recurring";
+
+export interface JobEvent {
+  at: number;
+  actor: string;
+  text: string;
+  status?: JobStatus;
+}
+
+export interface MaintenanceJob {
+  id: string;
+  code: string; // MT-0001
+  roomId: string;
+  category: JobCategory;
+  priority: JobPriority;
+  status: JobStatus;
+  title: string;
+  description: string;
+  source: JobSource;
+  reporterName: string;
+  /** Student who reported it, if any; they confirm the fix (MT-05). */
+  reporterStudentId?: string;
+  assigneeId?: string;
+  createdAt: number;
+  updatedAt: number;
+  fixedAt?: number;
+  closedAt?: number;
+  /** The room can't be used until this is fixed (MT-09). */
+  roomUnusable: boolean;
+  parts: { item: string; cost: number }[];
+  photos: number;
+  events: JobEvent[];
+}
+
+export interface RecurringJob {
+  id: string;
+  title: string;
+  category: JobCategory;
+  scope: string;
+  every: "monthly" | "quarterly" | "termly" | "yearly";
+  nextDue: number;
+  lastDone?: number;
+  assigneeId?: string;
+}
+
+/* ---------- Resident history (RH-01 to RH-05) ---------- */
+
+export interface Residency {
+  id: string;
+  academicYear: string;
+  studentId: string;
+  name: string;
+  gender: Gender;
+  level: Level;
+  programme: string;
+  roomId: string;
+  checkInAt?: number;
+  checkOutAt?: number;
+  amountPaid: number;
+  receiptNo?: string;
+  /** Damage or disciplinary notes (RH-03). */
+  notes: string[];
 }
 
 export interface HallState {
@@ -208,6 +318,10 @@ export interface HallState {
   audit: AuditEntry[];
   settings: Settings;
   notices: Notice[];
+  jobs: MaintenanceJob[];
+  recurring: RecurringJob[];
+  /** Past academic years. The current year is derived from live data. */
+  residents: Residency[];
   /** Student ID signed in to the student portal (demo). */
   studentSession?: string;
   /** Staff ID signed in to the admin portal (demo). */

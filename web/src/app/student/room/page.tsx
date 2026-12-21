@@ -1,15 +1,17 @@
 "use client";
 
 import Link from "next/link";
-import { ArrowRight, BedDouble, Clock, Crown, QrCode, ShieldAlert, ShieldCheck } from "lucide-react";
+import { ArrowRight, BedDouble, ChevronRight, Clock, Crown, LogIn, QrCode, ShieldAlert, ShieldCheck, Wrench } from "lucide-react";
 import { Avatar } from "@/components/student/avatar";
 import { useMe } from "@/components/student/use-me";
 import { Button, Card, cx } from "@/components/ui/primitives";
 import { Badge } from "@/components/ui/status";
-import { ghs, roomTypeLabel } from "@/lib/format";
+import { fmtDate, ghs, roomTypeLabel } from "@/lib/format";
 
 export default function MyRoom() {
   const { group, room, status, state, ix, me, fee } = useMe();
+  const openRepairs = state.jobs.filter((j) => j.roomId === group?.roomId && j.status !== "closed").length;
+  const toConfirm = state.jobs.filter((j) => j.reporterStudentId === me.id && j.status === "fixed").length;
 
   if (!group?.roomId || !room)
     return (
@@ -24,7 +26,7 @@ export default function MyRoom() {
       </div>
     );
 
-  const secured = status === "secured" || status === "checked_in";
+  const secured = status === "secured" || status === "checked_in" || status === "checked_out";
   const block = state.blocks.find((b) => b.id === room.blockId);
   const roommates = group.members.filter((x) => x.state === "accepted").map((x) => ix.studentById.get(x.studentId)!);
   const hasPaid = (id: string) => !!ix.paymentsByStudent.get(id)?.some((p) => p.status === "success");
@@ -104,18 +106,51 @@ export default function MyRoom() {
         </Card>
       </section>
 
-      <Card className="flex items-center gap-4 p-4">
-        <span className="grid size-12 shrink-0 place-items-center rounded-xl bg-background text-text-secondary"><QrCode className="size-6" aria-hidden /></span>
-        <div className="min-w-0 flex-1">
-          <div className="flex items-center gap-2">
-            <p className="font-medium">Allocation letter</p>
-            <span className="rounded-full bg-neutral-soft px-2 py-0.5 text-[11px] text-text-secondary">{secured ? "Coming soon" : "After payment"}</span>
+      {me.checkIn && (
+        <Card className="flex items-center gap-3 p-4">
+          <span className="grid size-10 shrink-0 place-items-center rounded-xl bg-success-soft text-success"><LogIn className="size-5" aria-hidden /></span>
+          <div className="min-w-0 flex-1">
+            <p className="font-medium">{me.checkOut ? `Checked out ${fmtDate(me.checkOut.at)}` : `Checked in ${fmtDate(me.checkIn.at)}`}</p>
+            <p className="text-xs text-text-secondary">Key {me.checkIn.keyTag} · recorded by {me.checkIn.by}</p>
           </div>
-          <p className="mt-0.5 text-xs text-text-secondary">
-            {secured ? "A letter with a QR code the porters can scan at check-in. Arrives in the next release." : "Available once your bed is secured."}
-          </p>
-        </div>
+        </Card>
+      )}
+
+      <Card className="divide-y divide-border">
+        <ActionRow
+          href="/student/letter"
+          icon={QrCode}
+          title="Allocation letter"
+          body={!secured ? "Available once your bed is secured." : me.rulesAcceptedAt ? (me.checkIn ? "Your proof of allocation for this year." : "Show the QR code at the porters' lodge to check in.") : "Accept the hall rules to get your letter."}
+          tag={!secured ? "After payment" : me.rulesAcceptedAt ? "Ready" : "Action needed"}
+          tone={!secured ? "muted" : me.rulesAcceptedAt ? "success" : "warning"}
+          disabled={!secured}
+        />
+        <ActionRow
+          href="/student/requests"
+          icon={Wrench}
+          title="Repairs"
+          body={toConfirm ? "A repair is waiting for you to confirm it's fixed." : openRepairs ? `${openRepairs} open job${openRepairs > 1 ? "s" : ""} in your room.` : "Report anything broken in your room."}
+          tag={toConfirm ? "Confirm fix" : openRepairs ? `${openRepairs} open` : undefined}
+          tone={toConfirm ? "warning" : "muted"}
+          disabled={!secured}
+        />
       </Card>
     </div>
   );
+}
+
+function ActionRow({ href, icon: Icon, title, body, tag, tone, disabled }: { href: string; icon: typeof Wrench; title: string; body: string; tag?: string; tone: "success" | "warning" | "muted"; disabled?: boolean }) {
+  const tagCls = { success: "bg-success-soft text-success", warning: "bg-warning-soft text-warning", muted: "bg-neutral-soft text-text-secondary" }[tone];
+  const inner = (
+    <>
+      <span className={cx("grid size-10 shrink-0 place-items-center rounded-xl", disabled ? "bg-background text-text-muted" : "bg-primary-soft text-primary")}><Icon className="size-5" aria-hidden /></span>
+      <span className="min-w-0 flex-1">
+        <span className="flex items-center gap-2 font-medium">{title}{tag && <span className={cx("rounded-full px-2 py-0.5 text-[11px] font-medium", tagCls)}>{tag}</span>}</span>
+        <span className="block text-xs text-text-secondary">{body}</span>
+      </span>
+      {!disabled && <ChevronRight className="size-5 text-text-muted" aria-hidden />}
+    </>
+  );
+  return disabled ? <div className="flex items-center gap-3 p-4">{inner}</div> : <Link href={href} className="flex items-center gap-3 p-4 transition-colors hover:bg-background/60">{inner}</Link>;
 }

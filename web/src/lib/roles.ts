@@ -12,6 +12,10 @@ export const ROLE_LABEL: Record<StaffRole, string> = {
 
 export const MODULE_LABEL: Record<Module, string> = {
   dashboard: "Dashboard",
+  checkin: "Check-in & out",
+  maintenance: "Maintenance",
+  notices: "Notices",
+  history: "Resident history",
   blocks: "Blocks & floors",
   rooms: "Rooms & beds",
   students: "Students",
@@ -42,6 +46,10 @@ export const ROLE_TEMPLATES: Record<StaffRole, PermissionSet> = {
     window: ["view"],
     allocations: ["view", "approve", "export"],
     payments: ["view"],
+    checkin: ["view", "create", "edit"],
+    maintenance: ["view", "create"],
+    notices: ["view", "create"],
+    history: ["view", "export"],
   },
   finance_officer: {
     dashboard: ["view"],
@@ -49,22 +57,32 @@ export const ROLE_TEMPLATES: Record<StaffRole, PermissionSet> = {
     allocations: ["view"],
     payments: ["view", "create", "approve", "export"],
     fees: ["view"],
+    history: ["view", "export"],
   },
   porter: {
     rooms: ["view"],
     students: ["view"],
     allocations: ["view"],
+    checkin: ["view", "create", "edit"],
+    maintenance: ["view", "create"],
   },
   executive: {
     dashboard: ["view", "export"],
     rooms: ["view"],
     allocations: ["view", "export"],
     payments: ["view", "export"],
+    maintenance: ["view", "export"],
+    history: ["view", "export"],
   },
   maintenance_supervisor: {
+    dashboard: ["view"],
     rooms: ["view", "edit"],
+    maintenance: ["view", "create", "edit", "approve", "export"],
   },
-  technician: {},
+  /** Technicians see only the jobs assigned to them. */
+  technician: {
+    maintenance: ["view", "edit"],
+  },
 };
 
 export function can(perms: PermissionSet, module: Module, action: Action = "view") {

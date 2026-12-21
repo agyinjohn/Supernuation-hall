@@ -16,6 +16,7 @@ const DEMOS = [
   { id: DEMO_STUDENTS.inviteWaiting, label: "Group leader" },
   { id: DEMO_STUDENTS.awaitingPayment, label: "Not paid yet" },
   { id: DEMO_STUDENTS.secured, label: "Secured" },
+  { id: DEMO_STUDENTS.checkedIn, label: "Checked in" },
   { id: DEMO_STUDENTS.unregistered, label: "First time" },
 ];
 

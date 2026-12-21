@@ -1,14 +1,16 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { LogOut, RotateCcw } from "lucide-react";
+import { History, LogOut, RotateCcw } from "lucide-react";
 import { useMe } from "@/components/student/use-me";
 import { Button, Card } from "@/components/ui/primitives";
 import { PaymentStatusBadge, StudentStatusBadge } from "@/components/ui/status";
-import { CHANNEL_LABEL, fmtDateTime, ghs } from "@/lib/format";
+import { CHANNEL_LABEL, fmtDate, fmtDateTime, ghs } from "@/lib/format";
+import { staysFor } from "@/lib/derive";
 
 export default function Profile() {
-  const { me, status, payments, actions } = useMe();
+  const { me, status, payments, actions, state, ix } = useMe();
+  const stays = staysFor(state, ix, me.id);
   const router = useRouter();
   return (
     <div className="space-y-4">
@@ -39,8 +41,31 @@ export default function Profile() {
         <p className="mt-3 text-xs text-text-secondary">These come from your university record. Contact the hall office to correct them.</p>
       </Card>
 
+      <section aria-labelledby="stays">
+        <h2 id="stays" className="mb-2 flex items-center gap-1.5 text-sm font-semibold"><History className="size-4" aria-hidden /> My stays in the hall</h2>
+        {stays.length === 0 ? (
+          <p className="rounded-xl border border-border bg-surface px-4 py-4 text-sm text-text-secondary">Your stays appear here once you have a secured bed.</p>
+        ) : (
+          <Card className="divide-y divide-border">
+            {stays.map((s, i) => (
+              <div key={s.id} className="flex items-center gap-3 px-4 py-3">
+                <span className="w-[74px] shrink-0 text-xs font-medium text-text-secondary">{s.academicYear}</span>
+                <span className="min-w-0 flex-1">
+                  <span className="block text-sm font-medium">Room {s.roomId}{i === 0 && s.academicYear === state.settings.academicYear && <span className="ml-2 rounded-full bg-primary-soft px-2 py-0.5 text-[11px] font-medium text-primary">Current</span>}</span>
+                  <span className="block truncate text-xs text-text-secondary">
+                    {s.checkInAt ? `${fmtDate(s.checkInAt)} – ${s.checkOutAt ? fmtDate(s.checkOutAt) : "now"}` : "Not checked in yet"}{s.receiptNo ? ` · ${s.receiptNo}` : ""}
+                  </span>
+                </span>
+                <span className="text-sm font-medium tabular">{ghs(s.amountPaid)}</span>
+              </div>
+            ))}
+          </Card>
+        )}
+        <p className="mt-2 px-1 text-xs text-text-secondary">Use this as proof of residence. The hall office can certify a printed copy.</p>
+      </section>
+
       <section>
-        <h2 className="mb-2 text-sm font-semibold">Receipts</h2>
+        <h2 className="mb-2 text-sm font-semibold">Receipts this year</h2>
         {payments.length === 0 ? (
           <p className="rounded-xl border border-border bg-surface px-4 py-4 text-sm text-text-secondary">No payments yet.</p>
         ) : (

@@ -14,7 +14,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { buildIndexes, isFull, type Indexes } from "./derive";
+import { audienceStudentIds, buildIndexes, hasPaid, isFull, type Indexes } from "./derive";
 import { ROLE_TEMPLATES, ROLE_LABEL } from "./roles";
 import { createSeed } from "./seed";
 import type {
@@ -30,10 +30,17 @@ import type {
   RoomType,
   Staff,
   StaffRole,
+  CheckRecord,
+  JobCategory,
+  JobPriority,
+  JobStatus,
+  MaintenanceJob,
+  NoticeAudience,
+  NoticeChannel,
 } from "./types";
 import { ghs } from "./format";
 
-const STORAGE_KEY = "superannuation-hall-demo-v1";
+const STORAGE_KEY = "superannuation-hall-demo-v2";
 
 type Result = { ok: true; message?: string } | { ok: false; error: string };
 const ok = (message?: string): Result => ({ ok: true, message });
@@ -139,6 +146,48 @@ function makeActions(update: (fn: (d: HallState) => void) => void, get: () => Ha
       reason,
     };
     d.audit.unshift(entry);
+  };
+
+  const newJob = (
+    d: HallState,
+    j: { roomId: string; category: JobCategory; priority: JobPriority; source: MaintenanceJob["source"]; title: string; description: string; reporterName: string; reporterStudentId?: string; unusable: boolean; photos: number },
+  ) => {
+    const now = Date.now();
+    const n = d.jobs.reduce((m, x) => Math.max(m, Number(x.code.slice(3))), 0) + 1;
+    const job: MaintenanceJob = {
+      id: `job-${now}`, code: `MT-${String(n).padStart(4, "0")}`, roomId: j.roomId, category: j.category, priority: j.priority, status: "open",
+      title: j.title, description: j.description, source: j.source, reporterName: j.reporterName, reporterStudentId: j.reporterStudentId,
+      createdAt: now, updatedAt: now, roomUnusable: j.unusable, parts: [], photos: j.photos,
+      events: [{ at: now, actor: j.reporterName, text: { student: "Reported by student", inspection: "Logged by staff", checkout: "Logged at check-out", recurring: "Created from recurring schedule" }[j.source], status: "open" }],
+    };
+    d.jobs.unshift(job);
+    // MT-09: an unusable room can't be allocated until fixed. Only empty rooms are taken out of the pool.
+    const room = d.rooms.find((r) => r.id === j.roomId);
+    if (j.unusable && room && room.manualStatus === "open" && !d.groups.some((g) => g.roomId === room.id)) {
+      room.manualStatus = "maintenance";
+      room.statusNote = j.title;
+      room.statusJobId = job.id;
+    }
+    return job;
+  };
+
+  const assign = (d: HallState, j: MaintenanceJob, assigneeId: string) => {
+    const name = d.staff.find((x) => x.id === assigneeId)?.name ?? "technician";
+    const re = !!j.assigneeId && j.assigneeId !== assigneeId;
+    j.assigneeId = assigneeId;
+    if (j.status === "open") j.status = "assigned";
+    j.updatedAt = Date.now();
+    j.events.push({ at: Date.now(), actor: actorOf(d)?.name ?? "Staff", text: `${re ? "Reassigned" : "Assigned"} to ${name}`, status: j.status });
+    log(d, re ? "Reassigned maintenance job" : "Assigned maintenance job", `${j.code} · ${name}`);
+  };
+
+  const releaseRoom = (d: HallState, j: MaintenanceJob) => {
+    const room = d.rooms.find((r) => r.id === j.roomId);
+    if (room && room.statusJobId === j.id) {
+      room.manualStatus = "open";
+      room.statusNote = undefined;
+      room.statusJobId = undefined;
+    }
   };
 
   const myGroup = (d: HallState) =>
@@ -575,6 +624,200 @@ function makeActions(update: (fn: (d: HallState) => void) => void, get: () => Ha
         const p = d.payments.find((x) => x.id === paymentId);
         if (p && p.status === "pending") p.status = "failed";
       });
+    },
+
+    /* ---------- Check-in and check-out (VA-07, VA-08) ---------- */
+    checkIn(studentId: string, rec: Omit<CheckRecord, "at" | "by">): Result {
+      const s = get();
+      const ix = buildIndexes(s, Date.now());
+      const st = ix.studentById.get(studentId);
+      if (!st) return fail("Student not found.");
+      const g = ix.groupByStudent.get(studentId);
+      if (!g?.roomId) return fail("This student has no confirmed room.");
+      if (!hasPaid(ix, studentId)) return fail("This student has not paid. Only secured students can check in.");
+      if (st.checkIn) return fail(`${st.name} is already checked in.`);
+      if (!rec.keyTag.trim()) return fail("Enter the key tag number.");
+      update((d) => {
+        const x = d.students.find((y) => y.id === studentId)!;
+        x.checkIn = { ...rec, keyTag: rec.keyTag.trim().toUpperCase(), at: Date.now(), by: actorOf(d)?.name ?? "Porter" };
+        log(d, "Checked in student", `${x.name} · ${g.roomId}`, `Key ${x.checkIn.keyTag}`);
+      });
+      return ok(`${st.name} is checked in to room ${g.roomId}.`);
+    },
+
+    checkOut(studentId: string, rec: Omit<CheckRecord, "at" | "by">, logDamage: boolean): Result {
+      const s = get();
+      const ix = buildIndexes(s, Date.now());
+      const st = ix.studentById.get(studentId);
+      if (!st?.checkIn) return fail("This student is not checked in.");
+      if (st.checkOut) return fail(`${st.name} has already checked out.`);
+      const roomId = ix.groupByStudent.get(studentId)?.roomId ?? "";
+      const flagged = Object.entries(rec.condition).filter(([item, c]) => (c === "damaged" || c === "missing") && st.checkIn!.condition[item] !== c);
+      update((d) => {
+        const x = d.students.find((y) => y.id === studentId)!;
+        const by = actorOf(d)?.name ?? "Porter";
+        x.checkOut = { ...rec, at: Date.now(), by };
+        log(d, "Checked out student", `${x.name} · ${roomId}`, rec.keys < x.checkIn!.keys ? "Key not returned" : undefined);
+        if (logDamage && flagged.length) {
+          newJob(d, {
+            roomId, category: "furniture", priority: "normal", source: "checkout",
+            title: `Check-out damage: ${flagged.map(([i]) => i.toLowerCase()).join(", ")}`,
+            description: `Found at check-out of ${x.name}. ${flagged.map(([i, c]) => `${i}: ${c}`).join("; ")}.${rec.notes ? ` ${rec.notes}` : ""}`,
+            reporterName: by, unusable: false, photos: rec.photos,
+          });
+        }
+      });
+      return ok(`${st.name} is checked out.${logDamage && flagged.length ? " A maintenance job was logged for the damage." : ""}`);
+    },
+
+    /* ---------- Student: rules, problems (VA-06, VA-09, MT-05) ---------- */
+    acceptRules() {
+      update((d) => {
+        const x = d.students.find((y) => y.id === d.studentSession);
+        if (x) x.rulesAcceptedAt = Date.now();
+      });
+    },
+
+    reportProblem(input: { category: JobCategory; title: string; description: string; photos: number; unusable: boolean }): Result {
+      const s = get();
+      const ix = buildIndexes(s, Date.now());
+      const st = ix.studentById.get(s.studentSession ?? "");
+      const roomId = st && ix.groupByStudent.get(st.id)?.roomId;
+      if (!st || !roomId) return fail("You need a room before you can report a problem.");
+      if (!input.title.trim()) return fail("Say briefly what the problem is.");
+      if (input.description.trim().length < 10) return fail("Add a few more details so the technician knows what to bring.");
+      let code = "";
+      update((d) => {
+        code = newJob(d, {
+          roomId, category: input.category, priority: input.unusable ? "urgent" : "normal", source: "student",
+          title: input.title.trim(), description: input.description.trim(), reporterName: st.name, reporterStudentId: st.id,
+          unusable: input.unusable, photos: input.photos,
+        }).code;
+      });
+      return ok(`Reported. Your reference is ${code}.`);
+    },
+
+    confirmFix(jobId: string, fixed: boolean, note: string): Result {
+      if (!fixed && !note.trim()) return fail("Tell the technician what is still wrong.");
+      update((d) => {
+        const j = d.jobs.find((x) => x.id === jobId);
+        const st = d.students.find((y) => y.id === d.studentSession);
+        if (!j || !st) return;
+        const now = Date.now();
+        if (fixed) {
+          j.status = "closed";
+          j.closedAt = now;
+          j.events.push({ at: now, actor: st.name, text: "Student confirmed the fix", status: "closed" });
+        } else {
+          j.status = j.assigneeId ? "assigned" : "open";
+          j.fixedAt = undefined;
+          j.events.push({ at: now, actor: st.name, text: `Student says it is not fixed: ${note.trim()}`, status: j.status });
+        }
+        j.updatedAt = now;
+      });
+      return ok(fixed ? "Thanks. The job is closed." : "The job is reopened and sent back to the technician.");
+    },
+
+    /* ---------- Maintenance management (MT-01 to MT-09) ---------- */
+    logJob(input: { roomId: string; category: JobCategory; priority: JobPriority; title: string; description: string; unusable: boolean; assigneeId?: string }): Result {
+      const s = get();
+      if (!s.rooms.some((r) => r.id === input.roomId)) return fail("Choose a room.");
+      if (!input.title.trim()) return fail("Give the job a short title.");
+      let code = "";
+      update((d) => {
+        const j = newJob(d, { ...input, source: "inspection", reporterName: actorOf(d)?.name ?? "Staff", photos: 0 });
+        if (input.assigneeId) assign(d, j, input.assigneeId);
+        code = j.code;
+      });
+      return ok(`Job ${code} logged.`);
+    },
+
+    assignJob(jobId: string, assigneeId: string): Result {
+      update((d) => {
+        const j = d.jobs.find((x) => x.id === jobId);
+        if (j) assign(d, j, assigneeId);
+      });
+      const name = get().staff.find((x) => x.id === assigneeId)?.name;
+      return ok(`Assigned to ${name}. They get an SMS and an in-app notice.`);
+    },
+
+    setJobPriority(jobId: string, priority: JobPriority) {
+      update((d) => {
+        const j = d.jobs.find((x) => x.id === jobId);
+        if (!j || j.priority === priority) return;
+        j.priority = priority;
+        j.updatedAt = Date.now();
+        j.events.push({ at: Date.now(), actor: actorOf(d)?.name ?? "Staff", text: `Priority set to ${priority}` });
+      });
+    },
+
+    setJobStatus(jobId: string, status: JobStatus, note: string): Result {
+      const j0 = get().jobs.find((x) => x.id === jobId);
+      if (!j0) return fail("Job not found.");
+      if (status !== "open" && status !== "closed" && !j0.assigneeId) return fail("Assign a technician first.");
+      update((d) => {
+        const j = d.jobs.find((x) => x.id === jobId)!;
+        const now = Date.now();
+        const actor = actorOf(d)?.name ?? "Staff";
+        j.status = status;
+        j.updatedAt = now;
+        if (status === "fixed") j.fixedAt = now;
+        if (status === "closed") j.closedAt = now;
+        const label = { open: "Reopened", assigned: "Assigned", in_progress: "Work started", waiting_parts: "Waiting for parts", fixed: "Marked fixed", closed: "Closed" }[status];
+        j.events.push({ at: now, actor, text: note.trim() ? `${label}: ${note.trim()}` : label, status });
+        if ((status === "fixed" || status === "closed") && j.roomUnusable) releaseRoom(d, j);
+        if (status === "fixed" && j.reporterStudentId) j.events.push({ at: now, actor: "System", text: "Student asked to confirm the fix (closes automatically after 3 days)" });
+        log(d, `Maintenance ${label.toLowerCase()}`, `${j.code} · ${j.roomId}`);
+      });
+      return ok(`${j0.code} updated.`);
+    },
+
+    addJobPart(jobId: string, item: string, cost: number): Result {
+      if (!item.trim()) return fail("Name the part.");
+      if (!(cost >= 0)) return fail("Enter the cost in GHS.");
+      update((d) => {
+        const j = d.jobs.find((x) => x.id === jobId);
+        if (!j) return;
+        j.parts.push({ item: item.trim(), cost });
+        j.updatedAt = Date.now();
+        j.events.push({ at: Date.now(), actor: actorOf(d)?.name ?? "Staff", text: `Part recorded: ${item.trim()} (${ghs(cost)})` });
+      });
+      return ok("Part recorded.");
+    },
+
+    runRecurring(id: string): Result {
+      const r0 = get().recurring.find((x) => x.id === id);
+      if (!r0) return fail("Schedule not found.");
+      let code = "";
+      update((d) => {
+        const r = d.recurring.find((x) => x.id === id)!;
+        const room = d.rooms.find((x) => x.blockId === (r.scope.match(/Block ([A-Z])/)?.[1] ?? "A")) ?? d.rooms[0];
+        const j = newJob(d, { roomId: room.id, category: r.category, priority: "normal", source: "recurring", title: r.title, description: `${r.title} for ${r.scope.toLowerCase()} (${r.every}).`, reporterName: "Recurring schedule", unusable: false, photos: 0 });
+        if (r.assigneeId) assign(d, j, r.assigneeId);
+        const step = { monthly: 30, quarterly: 91, termly: 120, yearly: 365 }[r.every] * 86_400_000;
+        r.lastDone = Date.now();
+        r.nextDue = Math.max(r.nextDue, Date.now()) + step;
+        code = j.code;
+      });
+      return ok(`Job ${code} created. Next one is scheduled.`);
+    },
+
+    /* ---------- Notices (VA-10) ---------- */
+    sendNotice(input: { title: string; body: string; audience: NoticeAudience; channels: NoticeChannel[]; scheduledFor?: number }): Result {
+      if (!input.title.trim()) return fail("Add a title.");
+      if (input.body.trim().length < 5) return fail("Write the message.");
+      if (!input.channels.length) return fail("Choose at least one channel.");
+      const recipients = audienceStudentIds(get(), input.audience).length;
+      if (!recipients) return fail("Nobody is in that audience yet.");
+      update((d) => {
+        const failed = input.channels.includes("sms") && !input.scheduledFor ? Math.round(recipients * 0.015) : 0;
+        d.notices.unshift({
+          id: `n-${Date.now()}`, at: Date.now(), title: input.title.trim(), body: input.body.trim(), audience: input.audience, channels: input.channels,
+          recipients, delivered: input.scheduledFor ? 0 : recipients - failed, failed, sentBy: actorOf(d)?.name ?? "Staff", scheduledFor: input.scheduledFor,
+        });
+        log(d, input.scheduledFor ? "Scheduled notice" : "Sent notice", input.title.trim(), `${recipients} recipients`);
+      });
+      return ok(input.scheduledFor ? `Scheduled for ${recipients} students.` : `Sent to ${recipients} students.`);
     },
   };
 }

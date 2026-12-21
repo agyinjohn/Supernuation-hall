@@ -5,6 +5,9 @@
 import type {
   Group,
   HallState,
+  JobPriority,
+  MaintenanceJob,
+  NoticeAudience,
   Payment,
   Room,
   RoomStatus,
@@ -62,7 +65,8 @@ export function paidCount(ix: Indexes, g: Group) {
 
 export function studentStatus(ix: Indexes, st: Student): StudentStatus {
   if (!st.registered) return "unregistered";
-  if (st.checkedInAt) return "checked_in";
+  if (st.checkOut) return "checked_out";
+  if (st.checkIn) return "checked_in";
   const g = ix.groupByStudent.get(st.id);
   if (g?.roomId && hasPaid(ix, st.id)) return "secured";
   if (g?.roomId && hasPendingPayment(ix, st.id)) return "payment_processing";
@@ -77,7 +81,7 @@ export function roomStatus(ix: Indexes, room: Room): RoomStatus {
   const g = ix.groupByRoom.get(room.id);
   if (g) {
     const members = acceptedMembers(g);
-    if (members.length > 0 && members.every((m) => ix.studentById.get(m.studentId)?.checkedInAt)) return "occupied";
+    if (members.length > 0 && members.every((m) => ix.studentById.get(m.studentId)?.checkIn)) return "occupied";
     if (paidCount(ix, g) === room.type) return "secured";
     return "awaiting_payment";
   }
@@ -153,4 +157,83 @@ export function windowState(s: HallState, now: number): WindowState {
 export function feeFor(s: HallState, ix: Indexes, studentId: string) {
   const g = ix.groupByStudent.get(studentId);
   return g ? s.settings.fees[g.type] : 0;
+}
+
+/* ---------- Release 2: notices, maintenance, residents ---------- */
+
+/** Students a notice reaches (VA-10). Hall-wide means every registered student. */
+export function audienceStudentIds(s: Pick<HallState, "students" | "groups" | "rooms">, a: NoticeAudience): string[] {
+  const roomed = (pred: (roomId: string) => boolean) =>
+    s.groups.filter((g) => g.roomId && pred(g.roomId)).flatMap((g) => g.members.filter((m) => m.state === "accepted").map((m) => m.studentId));
+  switch (a.kind) {
+    case "hall":
+      return s.students.filter((x) => x.registered).map((x) => x.id);
+    case "block": {
+      const ids = new Set(s.rooms.filter((r) => r.blockId === a.blockId).map((r) => r.id));
+      return roomed((id) => ids.has(id));
+    }
+    case "room":
+      return roomed((id) => id === a.roomId);
+    case "group":
+      return s.groups.find((g) => g.id === a.groupId)?.members.filter((m) => m.state === "accepted").map((m) => m.studentId) ?? [];
+  }
+}
+
+/** Target time to fix, by priority (MT-02). */
+export const TARGET_HOURS: Record<JobPriority, number> = { urgent: 4, high: 24, normal: 72, low: 168 };
+
+export const isOpenJob = (j: MaintenanceJob) => j.status !== "fixed" && j.status !== "closed";
+
+export function isOverdue(j: MaintenanceJob, now: number) {
+  return isOpenJob(j) && now - j.createdAt > TARGET_HOURS[j.priority] * 3_600_000;
+}
+
+export const PRIORITY_RANK: Record<JobPriority, number> = { urgent: 0, high: 1, normal: 2, low: 3 };
+
+/** Letter reference printed on the allocation letter and its QR code (VA-04). */
+export const letterRef = (studentId: string, year: string) => `AL-${year.slice(2, 4)}${year.slice(7, 9)}-${studentId}`;
+
+export function audienceLabel(s: Pick<HallState, "blocks" | "groups">, a: NoticeAudience) {
+  switch (a.kind) {
+    case "hall": return "Whole hall";
+    case "block": return s.blocks.find((b) => b.id === a.blockId)?.name ?? a.blockId;
+    case "room": return `Room ${a.roomId}`;
+    case "group": return s.groups.find((g) => g.id === a.groupId)?.code ?? "Group";
+  }
+}
+
+/**
+ * This year's residents, built from live allocations: students with a
+ * confirmed room who have paid (RH-01). Past years come from `state.residents`.
+ */
+export function currentResidents(s: HallState, ix: Indexes): import("./types").Residency[] {
+  const out: import("./types").Residency[] = [];
+  for (const st of s.students) {
+    const g = ix.groupByStudent.get(st.id);
+    if (!g?.roomId || !hasPaid(ix, st.id)) continue;
+    const paid = (ix.paymentsByStudent.get(st.id) ?? []).filter((p) => p.status === "success");
+    out.push({
+      id: `cur-${st.id}`,
+      academicYear: s.settings.academicYear,
+      studentId: st.id,
+      name: st.name,
+      gender: st.gender,
+      level: st.level,
+      programme: st.programme,
+      roomId: g.roomId,
+      checkInAt: st.checkIn?.at,
+      checkOutAt: st.checkOut?.at,
+      amountPaid: paid.reduce((a, p) => a + p.amount, 0),
+      receiptNo: paid[0]?.receiptNo,
+      notes: [],
+    });
+  }
+  return out;
+}
+
+/** Every stay a student has had in the hall, newest first (RH-03, RH-05). */
+export function staysFor(s: HallState, ix: Indexes, studentId: string) {
+  return [...currentResidents(s, ix).filter((r) => r.studentId === studentId), ...s.residents.filter((r) => r.studentId === studentId)].sort((a, b) =>
+    b.academicYear.localeCompare(a.academicYear),
+  );
 }

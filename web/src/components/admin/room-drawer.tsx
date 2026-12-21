@@ -11,8 +11,9 @@ import { fmtDateTime, fmtDuration, ghs, roomTypeLabel } from "@/lib/format";
 import { can } from "@/lib/roles";
 import { useStore } from "@/lib/store";
 import type { RoomManualStatus } from "@/lib/types";
+import { INVENTORY } from "@/lib/inventory";
+import { JobStatusBadge } from "@/components/maintenance";
 
-const INVENTORY = ["Bed", "Mattress", "Wardrobe", "Desk", "Chair", "Fan", "Fridge"];
 
 export function RoomDrawer({ roomId, onClose }: { roomId: string | null; onClose: () => void }) {
   const { state, ix, now, staff, actions } = useStore();
@@ -22,6 +23,8 @@ export function RoomDrawer({ roomId, onClose }: { roomId: string | null; onClose
   const [status, setStatus] = useState<RoomManualStatus>("open");
   const [note, setNote] = useState("");
 
+  const jobs = room ? state.jobs.filter((j) => j.roomId === room.id).sort((a, b) => b.createdAt - a.createdAt) : [];
+  const past = room ? state.residents.filter((r) => r.roomId === room.id).sort((a, b) => b.academicYear.localeCompare(a.academicYear)) : [];
   if (!room) return <Drawer open={false} onClose={onClose} title="" />;
   const st = roomStatus(ix, room);
   const group = ix.groupByRoom.get(room.id) ?? ix.holdByRoom.get(room.id);
@@ -125,13 +128,49 @@ export function RoomDrawer({ roomId, onClose }: { roomId: string | null; onClose
 
         <section>
           <h3 className="mb-2 text-sm font-semibold">Inventory checklist</h3>
-          <p className="mb-2 text-xs text-text-secondary">Condition and photos are captured at check-in (Release 2).</p>
+          <p className="mb-2 text-xs text-text-secondary">Condition and photos are recorded at check-in and check-out.</p>
           <div className="flex flex-wrap gap-1.5">
             {INVENTORY.map((i) => (
               <span key={i} className="rounded-md bg-neutral-soft px-2 py-1 text-xs text-text-secondary">{i}</span>
             ))}
           </div>
         </section>
+
+        <section>
+          <div className="mb-2 flex items-center justify-between">
+            <h3 className="text-sm font-semibold">Maintenance</h3>
+            <Link href={`/admin/maintenance?q=${room.id}&status=all`} className="text-xs font-medium text-primary hover:underline">All jobs</Link>
+          </div>
+          {jobs.length ? (
+            <ul className="space-y-1.5">
+              {jobs.slice(0, 4).map((j) => (
+                <li key={j.id} className="flex items-center justify-between gap-2 text-sm">
+                  <span className="truncate"><span className="text-text-secondary tabular">{j.code}</span> · {j.title}</span>
+                  <JobStatusBadge status={j.status} />
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="text-sm text-text-secondary">No maintenance jobs logged for this room.</p>
+          )}
+        </section>
+
+        {past.length > 0 && (
+          <section>
+            <div className="mb-2 flex items-center justify-between">
+              <h3 className="text-sm font-semibold">Past occupants</h3>
+              <Link href={`/admin/history?room=${room.id}`} className="text-xs font-medium text-primary hover:underline">Room history</Link>
+            </div>
+            <ul className="space-y-1.5">
+              {past.slice(0, 6).map((r) => (
+                <li key={r.academicYear + r.studentId} className="flex justify-between text-sm">
+                  <span>{r.name}</span>
+                  <span className="text-text-secondary tabular">{r.academicYear}</span>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
 
         <section>
           <h3 className="mb-2 text-sm font-semibold">Fee</h3>

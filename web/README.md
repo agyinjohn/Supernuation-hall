@@ -1,6 +1,6 @@
 # Superannuation Hall: Room Allocation UI
 
-Next.js front end for the hall room allocation system. It covers Release 1 from the requirements: room inventory, the pairing window, student groups, room selection with a 10-minute hold, payment and securing, staff roles, and the core dashboard.
+Next.js front end for the hall room allocation system. It covers Release 1 from the requirements (room inventory, the pairing window, student groups, room selection with a 10-minute hold, payment and securing, staff roles, the core dashboard) and Release 2 operations (check-in and check-out, the QR allocation letter, maintenance, notices and resident history). Release 3 (waitlist, swaps, renewal, visitors, complaints) is not built yet.
 
 The app runs on **demo data stored in the browser** (localStorage). There is no backend yet. Every screen reads from and writes to one store (`src/lib/store.tsx`), so connecting the Spring Boot API means replacing that store's action bodies with API calls.
 
@@ -13,13 +13,15 @@ npm run dev        # http://localhost:3000
 ```
 
 - **Staff:** go to `/login`, pick a demo account, use any password of 4+ characters, then code `123456`. Switch role from the user menu to see what each officer sees.
+  - Sign in as **Kojo Asare** (technician) to see the "My jobs" view. Porters and technicians have no dashboard, so they land on their first allowed page.
 - **Students:** go to `/student/login` and pick a demo student, then code `123456`.
   - Kofi has an invitation.
   - Yaw leads a 2 in 1 group.
   - Ama is grouped but hasn't paid.
-  - Abena is secured.
+  - Abena is secured but hasn't accepted the hall rules, so her allocation letter is locked.
+  - Efua (10900006) is checked in and has a repair waiting for her to confirm.
   - Kwame registers for the first time.
-- **Reset demo data:** in the staff user menu or the student profile.
+- **Reset demo data:** in the staff user menu or the student profile. Demo data is stored under `superannuation-hall-demo-v2`; the old v1 data is ignored.
 
 Open the student portal and the admin in two tabs; changes show up in both.
 
@@ -45,7 +47,13 @@ Open the student portal and the admin in two tabs; changes show up in both.
 | My group: create, invite, accept, share code, leave | `/student/group` | RA-08, RA-09, RA-11 |
 | Choose room with hold countdown | `/student/rooms` | RA-10 |
 | Payment: methods, processing, failure, receipt | `/student/pay` | RA-13, RA-14 |
-| My room, profile & receipts | `/student/room`, `/student/profile` | RH-05 (partial) |
+| My room, profile, receipts and past stays | `/student/room`, `/student/profile` | RH-05 |
+| Allocation letter with QR code, hall rules acceptance, print | `/student/letter` | VA-04 to VA-06 |
+| Report a repair, track it, confirm the fix | `/student/requests` | VA-09, MT-08 |
+| Check-in and check-out: arrivals, key issue, room inventory condition, photos, damage follow-up, letter scan | `/admin/checkin` | VA-07, VA-08 |
+| Maintenance: job queue, priority and target times, assignment, status, parts, recurring jobs, technician view | `/admin/maintenance` | MT-01 to MT-09 |
+| Notices: hall, block, room or group audience, SMS/email/in-app, schedule, delivery counts | `/admin/notices` | VA-10 |
+| Resident history: residents by year, room history, student stays | `/admin/history` | RH-01 to RH-05 |
 
 ## Status words
 
@@ -53,7 +61,8 @@ These labels are used on every screen (UI/UX guide §11):
 
 - **Room:** Available · Temporarily held · Awaiting payment · Secured · Occupied · Reserved · Under maintenance.
   - "Awaiting payment" means a group confirmed the room but not every bed is paid.
-- **Student:** Registered · In a group · Awaiting payment — not secured · Payment processing · Paid and secured · Checked in.
+- **Student:** Registered · In a group · Awaiting payment — not secured · Payment processing · Paid and secured · Checked in · Checked out.
+- **Maintenance job:** Open · Assigned · In progress · Waiting for parts · Fixed · Closed. Target times: urgent 4 hours, high 1 day, normal 3 days, low 1 week.
 
 ## Assumptions to confirm with the hall
 
@@ -61,6 +70,8 @@ These labels are used on every screen (UI/UX guide §11):
 - At the deadline, unpaid members lose their beds and paid members keep theirs. What happens to the rest of a partly paid group is still open.
 - Room holds last 10 minutes.
 - All times are shown in Ghana time (GMT).
+- Damage found at check-out creates a maintenance job automatically. Charging the student for it is not built.
+- A room reported as unsafe to use is taken out of allocation only while it is empty.
 - Exports are CSV, which opens in Excel. PDF export is planned with the API.
 
 ## Code map
