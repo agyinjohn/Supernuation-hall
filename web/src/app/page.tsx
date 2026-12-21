@@ -23,9 +23,8 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { Crest, Wordmark } from "@/components/crest";
-import { buttonClass, cx } from "@/components/ui/primitives";
-import { windowState } from "@/lib/derive";
-import { fmtDate, fmtDateTime, fmtDuration, fmtNum, ghs, roomTypeLabel } from "@/lib/format";
+import { buttonClass } from "@/components/ui/primitives";
+import { fmtDate, fmtDuration, fmtNum, ghs, roomTypeLabel } from "@/lib/format";
 import { useStore } from "@/lib/store";
 import type { RoomType } from "@/lib/types";
 
@@ -54,16 +53,8 @@ export default function Home() {
   const { state, now } = useStore();
   const [menuOpen, setMenuOpen] = useState(false);
   const w = state.window;
-  const ws = windowState(state, now);
   const beds = state.rooms.reduce((a, r) => a + r.type, 0);
   const types = ([1, 2, 3, 4] as RoomType[]).filter((t) => state.rooms.some((r) => r.type === t));
-
-  const status =
-    ws === "open"
-      ? { dot: "bg-success", text: `Pairing for ${state.settings.academicYear} is open`, sub: `closes in ${fmtDuration(w.closesAt - now)}` }
-      : ws === "scheduled"
-        ? { dot: "bg-warning", text: `Pairing for ${state.settings.academicYear} opens soon`, sub: fmtDateTime(w.opensAt) }
-        : { dot: "bg-text-muted", text: `Pairing for ${state.settings.academicYear} has closed`, sub: "Join the waitlist after you sign in" };
 
   const dates = [
     { label: "Pairing window opens", at: w.opensAt },
@@ -115,13 +106,7 @@ export default function Home() {
         <section className="border-b border-border bg-background">
           <div className="mx-auto grid max-w-6xl items-center gap-12 px-5 py-14 sm:px-8 lg:grid-cols-[1.05fr_1fr] lg:py-20">
             <div>
-              <p className="inline-flex items-center gap-2 rounded-full border border-border bg-surface px-3 py-1 text-xs text-text-secondary">
-                <span className={cx("size-1.5 rounded-full", status.dot)} aria-hidden />
-                <span className="font-medium text-text">{status.text}</span>
-                <span aria-hidden>·</span>
-                {status.sub}
-              </p>
-              <h1 className="mt-5 text-4xl font-semibold leading-[1.1] tracking-tight sm:text-5xl">
+              <h1 className="text-4xl font-semibold leading-[1.1] tracking-tight sm:text-5xl">
                 Choose who you live with. <span className="text-primary">Secure your bed online.</span>
               </h1>
               <p className="mt-5 max-w-xl text-base leading-relaxed text-text-secondary sm:text-lg">
