@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { ArrowRight, BadgeCheck, BedDouble, CreditCard, GraduationCap, Lock, ShieldCheck, Smartphone, UsersRound, type LucideIcon } from "lucide-react";
+import { ArrowRight, BedDouble, CreditCard, GraduationCap, Lock, ShieldCheck, Smartphone, UsersRound, type LucideIcon } from "lucide-react";
 import { Wordmark } from "@/components/crest";
 import { useStore } from "@/lib/store";
 
@@ -79,7 +79,7 @@ export default function Home() {
             </p>
           </div>
 
-          {/* Picture of the hall with a few moments from the app */}
+          {/* Picture of the hall */}
           <HallScene />
         </div>
 
@@ -110,7 +110,7 @@ export default function Home() {
   );
 }
 
-/** Drawn hall facade on a green panel, with floating app cards. Decorative. */
+/** Drawn hall facade on a green panel. Decorative. */
 function HallScene() {
   const wing = (x: number) =>
     Array.from({ length: 4 }, (_, r) =>
@@ -120,7 +120,7 @@ function HallScene() {
       }),
     );
   return (
-    <div aria-hidden className="relative mx-auto w-full max-w-[540px] select-none py-6">
+    <div aria-hidden className="relative mx-auto w-full max-w-[540px] select-none">
       <div className="relative overflow-hidden rounded-3xl bg-primary">
         {/* Soft dot grid */}
         <svg className="absolute inset-0 size-full opacity-[0.08]">
@@ -163,34 +163,6 @@ function HallScene() {
         </svg>
       </div>
 
-      {/* Floating cards */}
-      <div className="absolute -left-3 top-0 flex items-center gap-3 rounded-xl border border-border bg-surface px-3.5 py-2.5 shadow-lg sm:-left-8 sm:top-10">
-        <span className="flex -space-x-1.5">
-          {["AB", "EM", "KA"].map((i) => (
-            <span key={i} className="grid size-7 place-items-center rounded-full bg-primary-soft text-[10px] font-semibold text-primary ring-2 ring-surface">{i}</span>
-          ))}
-        </span>
-        <span className="leading-tight">
-          <span className="block text-xs font-medium">Group full</span>
-          <span className="block text-[11px] text-text-secondary">3 of 3 joined</span>
-        </span>
-      </div>
-
-      <div className="absolute -right-2 top-1/2 hidden -translate-y-1/2 items-center gap-3 rounded-xl border border-border bg-surface px-3.5 py-2.5 shadow-lg sm:flex lg:-right-6">
-        <span className="grid size-8 place-items-center rounded-lg bg-info-soft text-info"><BedDouble className="size-4" /></span>
-        <span className="leading-tight">
-          <span className="block text-xs font-medium">Room B210</span>
-          <span className="block text-[11px] text-text-secondary">Block B · 3 in 1</span>
-        </span>
-      </div>
-
-      <div className="absolute -bottom-1 left-6 flex items-center gap-3 rounded-xl border border-border bg-surface px-3.5 py-2.5 shadow-lg sm:left-10">
-        <span className="grid size-8 place-items-center rounded-full bg-success-soft text-success"><BadgeCheck className="size-4" /></span>
-        <span className="leading-tight">
-          <span className="block text-xs font-medium">Bed secured</span>
-          <span className="block text-[11px] text-text-secondary">Payment confirmed</span>
-        </span>
-      </div>
     </div>
   );
 }
