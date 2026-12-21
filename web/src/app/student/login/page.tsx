@@ -2,7 +2,7 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import { ArrowLeft, BedDouble, CreditCard, MessageSquareText, UsersRound } from "lucide-react";
+import { ArrowLeft, MessageSquareText } from "lucide-react";
 import { AuthHeading, AuthLayout, DemoAccounts } from "@/components/auth-layout";
 import { OtpInput } from "@/components/otp-input";
 import { Button, Field, Input } from "@/components/ui/primitives";
@@ -67,9 +67,6 @@ export default function StudentLogin() {
 
   return (
     <AuthLayout
-      heading="Your room for next year starts here."
-      intro="Sign in once with your student ID. Everything else happens in the app."
-      points={POINTS}
       switchTo={{ prompt: "Hall staff?", label: "Staff sign in", href: "/login" }}
     >
       {step === "details" ? (
@@ -119,9 +116,3 @@ export default function StudentLogin() {
     </AuthLayout>
   );
 }
-
-const POINTS = [
-  { icon: UsersRound, title: "Pick your roommates", text: "Form a group and invite friends with a code." },
-  { icon: BedDouble, title: "Choose your room", text: "See free rooms in your block and hold one for your group." },
-  { icon: CreditCard, title: "Pay in the app", text: "Your bed is secured the moment payment is confirmed." },
-];

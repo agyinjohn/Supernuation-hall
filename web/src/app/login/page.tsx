@@ -2,7 +2,7 @@
 
 import { useRouter, useSearchParams } from "next/navigation";
 import { useState } from "react";
-import { ArrowLeft, Eye, EyeOff, KeyRound, LayoutDashboard, ShieldCheck, Users } from "lucide-react";
+import { ArrowLeft, Eye, EyeOff, KeyRound } from "lucide-react";
 import { AuthHeading, AuthLayout, DemoAccounts } from "@/components/auth-layout";
 import { OtpInput } from "@/components/otp-input";
 import { Button, Field, Input } from "@/components/ui/primitives";
@@ -48,9 +48,6 @@ export default function StaffLogin() {
 
   return (
     <AuthLayout
-      heading="Run the hall from one place."
-      intro="Rooms, pairing, payments, check-in and repairs, with the same live figures for every officer."
-      points={POINTS}
       switchTo={{ prompt: "A student?", label: "Student sign in", href: "/student/login" }}
     >
       {step === "password" && (
@@ -118,12 +115,6 @@ export default function StaffLogin() {
     </AuthLayout>
   );
 }
-
-const POINTS = [
-  { icon: LayoutDashboard, title: "Live overview", text: "Beds, groups and payments by block, updated as students act." },
-  { icon: Users, title: "Every role covered", text: "Hall Master, officers, finance, porters and technicians." },
-  { icon: ShieldCheck, title: "Access by role", text: "You see only the modules and blocks the Hall Master assigns you." },
-];
 
 function BackLink({ onClick, children }: { onClick: () => void; children: React.ReactNode }) {
   return (
