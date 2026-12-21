@@ -35,7 +35,7 @@ import {
   Wrench,
 } from "lucide-react";
 import { Wordmark } from "@/components/crest";
-import { cx } from "@/components/ui/primitives";
+import { cx, PageTitleSlot } from "@/components/ui/primitives";
 import { useStore } from "@/lib/store";
 import { can, ROLE_LABEL } from "@/lib/roles";
 import type { Module } from "@/lib/types";
@@ -102,6 +102,7 @@ export function AdminShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
   const [navOpen, setNavOpen] = useState(false);
+  const [titleSlot, setTitleSlot] = useState<HTMLElement | null>(null);
 
   useEffect(() => {
     if (!staff) router.replace(`/login?next=${encodeURIComponent(pathname)}`);
@@ -182,9 +183,9 @@ export function AdminShell({ children }: { children: ReactNode }) {
         </div>
       )}
       <div className="flex min-w-0 flex-1 flex-col">
-        <Header onMenu={() => setNavOpen(true)} onSignOut={() => { actions.staffSignOut(); router.replace("/login"); }} />
+        <Header titleRef={setTitleSlot} onMenu={() => setNavOpen(true)} onSignOut={() => { actions.staffSignOut(); router.replace("/login"); }} />
         <main className="mx-auto w-full max-w-[1360px] flex-1 px-4 py-7 sm:px-8">
-          {allowed ? children : <NoAccess />}
+          <PageTitleSlot.Provider value={titleSlot}>{allowed ? children : <NoAccess />}</PageTitleSlot.Provider>
         </main>
       </div>
     </div>
@@ -201,10 +202,11 @@ function NoAccess() {
   );
 }
 
-function Header({ onMenu, onSignOut }: { onMenu: () => void; onSignOut: () => void }) {
+function Header({ titleRef, onMenu, onSignOut }: { titleRef: (el: HTMLElement | null) => void; onMenu: () => void; onSignOut: () => void }) {
   const { staff, state, actions } = useStore();
   const router = useRouter();
   const [q, setQ] = useState("");
+  const [searchOpen, setSearchOpen] = useState(false);
   const [menu, setMenu] = useState<"none" | "alerts" | "user">("none");
   const alerts = useAlerts();
   const wrap = useRef<HTMLDivElement>(null);
@@ -224,26 +226,35 @@ function Header({ onMenu, onSignOut }: { onMenu: () => void; onSignOut: () => vo
     else if (state.rooms.some((r) => r.number === upper)) router.push(`/admin/rooms?room=${upper}`);
     else router.push(`/admin/students?q=${encodeURIComponent(term)}`);
     setQ("");
+    setSearchOpen(false);
   };
 
   if (!staff) return null;
   return (
-    <header className="sticky top-0 z-30 flex h-16 items-center gap-3 border-b border-border bg-surface/90 px-4 backdrop-blur-md sm:px-8">
+    <header className="sticky top-0 z-30 flex min-h-16 items-center gap-3 border-b border-border bg-surface/90 px-4 py-2.5 backdrop-blur-md sm:px-8">
       <button className="rounded-md p-2 text-text-secondary hover:bg-neutral-soft lg:hidden" onClick={onMenu} aria-label="Open menu">
         <Menu className="size-5" />
       </button>
-      <form onSubmit={search} className="relative max-w-md flex-1" role="search">
+      <div ref={titleRef} className={cx("min-w-0 flex-1", searchOpen && "max-lg:hidden")} />
+      <form onSubmit={search} className={cx("relative w-64 shrink-0 xl:w-80", searchOpen ? "max-lg:flex-1" : "max-lg:hidden")} role="search">
         <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-text-muted" aria-hidden />
         <input
           value={q}
           onChange={(e) => setQ(e.target.value)}
-          placeholder="Search student ID, name, room or group code"
+          onBlur={() => !q && setSearchOpen(false)}
+          autoFocus={searchOpen}
+          placeholder="Search ID, name, room or group"
           aria-label="Search students, rooms and groups"
           className="h-10 w-full rounded-lg border border-transparent bg-background pl-9 pr-3 text-sm transition-colors placeholder:text-text-muted hover:border-border focus:border-primary focus:bg-surface focus:outline-none focus:ring-3 focus:ring-primary/12"
         />
       </form>
-      <div ref={wrap} className="ml-auto flex items-center gap-1">
-        <span className="mr-2 hidden items-center gap-1.5 rounded-full border border-border px-2.5 py-1 text-xs text-text-secondary md:inline-flex"><span className="size-1.5 rounded-full bg-success" aria-hidden />Academic year {state.settings.academicYear}</span>
+      {!searchOpen && (
+        <button className="rounded-lg p-2 text-text-secondary hover:bg-neutral-soft lg:hidden" onClick={() => setSearchOpen(true)} aria-label="Search">
+          <Search className="size-5" />
+        </button>
+      )}
+      <div ref={wrap} className="flex shrink-0 items-center gap-1">
+        <span className="mr-2 hidden items-center gap-1.5 rounded-full border border-border px-2.5 py-1 text-xs text-text-secondary 2xl:inline-flex"><span className="size-1.5 rounded-full bg-success" aria-hidden />Academic year {state.settings.academicYear}</span>
         <div className="relative">
           <button
             onClick={() => setMenu(menu === "alerts" ? "none" : "alerts")}

@@ -1,6 +1,7 @@
 "use client";
 
-import { forwardRef, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes, type TextareaHTMLAttributes, useId } from "react";
+import { createContext, forwardRef, useContext, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes, type TextareaHTMLAttributes, useId } from "react";
+import { createPortal } from "react-dom";
 import { Loader2 } from "lucide-react";
 
 export function cx(...xs: (string | false | null | undefined)[]) {
@@ -72,15 +73,22 @@ export function CardHeader({ title, description, actions, className }: { title: 
   );
 }
 
+/** The top bar's title slot. The admin shell provides it; PageHeader fills it. */
+export const PageTitleSlot = createContext<HTMLElement | null>(null);
+
 export function PageHeader({ title, description, actions }: { title: string; description?: ReactNode; actions?: ReactNode }) {
-  return (
-    <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
-      <div className="min-w-0">
-        <h1 className="text-2xl font-semibold tracking-tight text-text">{title}</h1>
-        {description && <p className="mt-1.5 max-w-2xl text-sm text-text-secondary">{description}</p>}
-      </div>
-      {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
+  const slot = useContext(PageTitleSlot);
+  const heading = (
+    <div className="min-w-0">
+      <h1 className="truncate text-[17px] font-semibold leading-snug tracking-tight text-text">{title}</h1>
+      {description && <p className="line-clamp-2 text-[13px] leading-snug text-text-secondary">{description}</p>}
     </div>
+  );
+  return (
+    <>
+      {slot ? createPortal(heading, slot) : <div className="mb-6">{heading}</div>}
+      {actions && <div className="mb-6 flex flex-wrap items-center justify-end gap-2">{actions}</div>}
+    </>
   );
 }
 
