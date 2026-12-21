@@ -127,7 +127,7 @@ function ComplaintForm({ onDone }: { onDone: () => void }) {
         <div className="rounded-xl border border-border p-3.5">
           <Checkbox label="Send anonymously" checked={anonymous} onChange={setAnonymous} />
           <p className="mt-1.5 pl-6 text-xs text-text-secondary">
-            {anonymous ? "Hall staff won't see your name or student ID. You can still read and answer replies here." : "Staff will see your name, so they can follow up with you directly."}
+            {anonymous ? "Hall staff won't see your name, student ID or block. You can still read and answer replies here." : "Staff will see your name, so they can follow up with you directly."}
           </p>
         </div>
         <p className="text-xs text-text-secondary">If you or someone else is in danger, go to the porters&apos; lodge now.</p>

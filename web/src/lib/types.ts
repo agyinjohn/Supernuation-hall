@@ -424,6 +424,7 @@ export interface Complaint {
   anonymous: boolean;
   category: ComplaintCategory;
   subject: string;
+  /** Left empty on anonymous reports, so the location can't identify the student. */
   blockId?: string;
   status: ComplaintStatus;
   assigneeId?: string;

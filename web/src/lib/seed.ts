@@ -605,7 +605,7 @@ function seedRelease3(state: HallState, now: number, r: () => number) {
     if (c.reply) messages.push({ at: createdAt + 5 * HOUR, from: "staff", author: "Mrs. Efua Danquah", text: c.reply });
     if (c.resolution) messages.push({ at: createdAt + 30 * HOUR, from: "staff", author: "Dr. Kwesi Ampofo", text: c.resolution });
     complaints.push({
-      id: `cp${cseq}`, code: `CP-${String(cseq++).padStart(4, "0")}`, studentId, anonymous: c.anonymous, category: c.category, subject: c.subject, blockId: blockOf(studentId),
+      id: `cp${cseq}`, code: `CP-${String(cseq++).padStart(4, "0")}`, studentId, anonymous: c.anonymous, category: c.category, subject: c.subject, blockId: c.anonymous ? undefined : blockOf(studentId),
       status: c.status, assigneeId: c.status === "received" ? undefined : c.assigneeId ?? "st2", createdAt, updatedAt: messages[messages.length - 1].at,
       resolvedAt: c.status === "resolved" ? createdAt + 30 * HOUR : undefined, messages,
     });

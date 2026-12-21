@@ -52,7 +52,7 @@ export default function ComplaintsPage() {
       cell: (c) => (
         <span className="block max-w-[320px]">
           <span className="block truncate font-medium">{c.subject}</span>
-          <span className="text-xs text-text-secondary">{c.code} · {COMPLAINT_CATEGORY[c.category].label}{c.blockId ? ` · Block ${c.blockId}` : ""}</span>
+          <span className="text-xs text-text-secondary">{c.code} · {COMPLAINT_CATEGORY[c.category].label}{c.blockId && !c.anonymous ? ` · Block ${c.blockId}` : ""}</span>
         </span>
       ),
       csv: (c) => `${c.code} ${c.subject}`,
@@ -170,7 +170,7 @@ function ComplaintDrawer({ id, onClose }: { id: string | null; onClose: () => vo
           </div>
           <div>
             <dt className="text-xs text-text-secondary">Where</dt>
-            <dd className="font-medium">{c.blockId ? `Block ${c.blockId}` : "Not given"}</dd>
+            <dd className="font-medium">{c.anonymous ? <span className="font-normal text-text-secondary">Hidden to keep the student anonymous</span> : c.blockId ? `Block ${c.blockId}` : "Not given"}</dd>
           </div>
           <div className="col-span-2">
             <dt className="mb-1 text-xs text-text-secondary">Assigned to</dt>

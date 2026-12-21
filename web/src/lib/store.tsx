@@ -1067,7 +1067,8 @@ function makeActions(update: (fn: (d: HallState) => void) => void, get: () => Ha
         code = `CP-${String(n).padStart(4, "0")}`;
         d.complaints.unshift({
           id: `cp-${now}`, code, studentId: me.id, anonymous: input.anonymous, category: input.category, subject: input.subject.trim(),
-          blockId: ix.groupByStudent.get(me.id)?.roomId?.[0], status: "received", createdAt: now, updatedAt: now,
+          // No block on anonymous reports: in a small block it could identify the student.
+          blockId: input.anonymous ? undefined : ix.groupByStudent.get(me.id)?.roomId?.[0], status: "received", createdAt: now, updatedAt: now,
           messages: [{ at: now, from: "student", text: input.body.trim() }],
         });
       });
