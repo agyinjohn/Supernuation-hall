@@ -26,9 +26,16 @@ import type {
   MaintenanceJob,
   RecurringJob,
   Residency,
+  Complaint,
+  ComplaintCategory,
+  MatchProfile,
+  RenewalRequest,
+  SwapRequest,
+  Visitor,
+  WaitlistEntry,
 } from "./types";
 import { INVENTORY } from "./inventory";
-import { audienceStudentIds } from "./derive";
+import { audienceStudentIds, buildIndexes, hasPaid } from "./derive";
 
 function rng(seed: number) {
   let a = seed;
@@ -57,6 +64,7 @@ export const DEMO_STUDENTS = {
   secured: "10900004",
   unregistered: "10900005",
   checkedIn: "10900006",
+  waitlisted: "10900007",
 } as const;
 
 export function createSeed(now: number): HallState {
@@ -101,7 +109,7 @@ export function createSeed(now: number): HallState {
 
   // Students
   const students: Student[] = [];
-  let seq = 7;
+  let seq = 8;
   const makeStudent = (gender: Gender, overrides: Partial<Student> = {}): Student => {
     const first = gender === "male" ? pick(MALE) : pick(FEMALE);
     const last = pick(SURNAMES);
@@ -129,6 +137,7 @@ export function createSeed(now: number): HallState {
   makeStudent("female", { id: DEMO_STUDENTS.secured, name: "Abena Asante", phone: "0244000004", email: "abena.asante@st.ug.edu.gh", level: 400, registered: true });
   makeStudent("male", { id: DEMO_STUDENTS.unregistered, name: "Kwame Osei", phone: "0244000005", email: "kwame.osei@st.ug.edu.gh", level: 100, registered: false });
   makeStudent("female", { id: DEMO_STUDENTS.checkedIn, name: "Efua Nkrumah", phone: "0244000006", email: "efua.nkrumah@st.ug.edu.gh", level: 300, programme: "BSc Nursing", registered: true });
+  makeStudent("male", { id: DEMO_STUDENTS.waitlisted, name: "Nana Yeboah", phone: "0244000007", email: "nana.yeboah@st.ug.edu.gh", level: 100, programme: "BA Economics", registered: true });
   for (let i = 0; i < 175; i++) makeStudent("male");
   for (let i = 0; i < 175; i++) makeStudent("female");
   // A few students not on the eligibility list.
@@ -140,6 +149,7 @@ export function createSeed(now: number): HallState {
     paymentDeadline: now + 6 * DAY,
     academicYear: "2026/2027",
     eligibilityListActive: true,
+    renewal: { nextYear: "2027/2028", opensAt: now - 2 * DAY, closesAt: now + 12 * DAY, levels: [100, 200, 300] },
   };
 
   const groups: Group[] = [];
@@ -442,6 +452,11 @@ export function createSeed(now: number): HallState {
     jobs,
     recurring,
     residents,
+    waitlist: [],
+    swaps: [],
+    renewals: [],
+    visitors: [],
+    complaints: [],
     seededAt: now,
   };
   for (const n of state.notices) {
@@ -449,5 +464,161 @@ export function createSeed(now: number): HallState {
     n.failed = n.channels.includes("sms") ? Math.round(n.recipients * 0.02) : 0;
     n.delivered = n.recipients - n.failed;
   }
+  seedRelease3(state, now, r);
   return state;
+}
+
+/* ---------- Release 3: waitlist, swaps, renewals, visitors, complaints ---------- */
+
+function seedRelease3(state: HallState, now: number, r: () => number) {
+  const pick = <T,>(xs: readonly T[]) => xs[Math.floor(r() * xs.length)];
+  const ix = buildIndexes(state, now);
+  const demo = new Set<string>(Object.values(DEMO_STUDENTS));
+  const roomOf = (id: string) => ix.groupByStudent.get(id)?.roomId;
+  const inAnyGroup = new Set(state.groups.flatMap((g) => g.members.map((m) => m.studentId)));
+  // Efua's record stays clean so the renewal demo passes its checks.
+  state.residents.filter((x) => x.studentId === DEMO_STUDENTS.checkedIn).forEach((x) => (x.notes = []));
+
+  /* Waitlist (VA-01). */
+  const profile = (): MatchProfile => ({ study: pick(["morning", "evening", "night"] as const), sleep: pick(["early", "late"] as const), noise: pick(["quiet", "some", "lively"] as const) });
+  const waitlist: WaitlistEntry[] = [
+    { id: "wl0", studentId: DEMO_STUDENTS.waitlisted, roomTypes: [4, 3], mode: "profile", profile: { study: "evening", sleep: "early", noise: "quiet" }, joinedAt: now - 2 * DAY, status: "waiting" },
+  ];
+  const loose = state.students.filter((x) => x.registered && x.eligible && !inAnyGroup.has(x.id) && !demo.has(x.id));
+  const typeSets: RoomType[][] = [[4, 3], [4], [3, 4], [2, 3, 4], [4, 3, 2], [1, 2]];
+  for (const [i, st] of [...loose.filter((x) => x.gender === "male").slice(0, 13), ...loose.filter((x) => x.gender === "female").slice(0, 12)].entries()) {
+    const mode = r() < 0.6 ? "profile" : "random";
+    waitlist.push({
+      id: `wl${i + 1}`,
+      studentId: st.id,
+      roomTypes: pick(typeSets),
+      mode,
+      profile: mode === "profile" ? profile() : undefined,
+      joinedAt: now - (4 * HOUR + r() * 9 * DAY),
+      status: i % 11 === 5 ? "withdrawn" : "waiting",
+    });
+  }
+  state.waitlist = waitlist.sort((a, b) => a.joinedAt - b.joinedAt);
+
+  /* Swaps (VA-03). Same gender and room type; both paid. */
+  const paidInRooms = state.groups.filter((g) => g.roomId).flatMap((g) => g.members.map((m) => m.studentId)).filter((id) => hasPaid(ix, id) && !demo.has(id));
+  const usedSwap = new Set<string>();
+  const usedRooms = new Set<string>();
+  const partner = (id: string) => {
+    const me = ix.studentById.get(id)!;
+    const room = ix.roomById.get(roomOf(id)!)!;
+    if (usedRooms.has(room.id)) return undefined;
+    return paidInRooms.find((o) => !usedSwap.has(o) && o !== id && !usedRooms.has(roomOf(o)!) && ix.studentById.get(o)!.gender === me.gender && roomOf(o) !== room.id && ix.roomById.get(roomOf(o)!)!.type === room.type);
+  };
+  const swaps: SwapRequest[] = [];
+  let sseq = 1;
+  const addSwap = (fromId: string, toId: string, status: SwapRequest["status"], ageH: number, reason: string, extra: Partial<SwapRequest> = {}) => {
+    usedSwap.add(fromId);
+    usedSwap.add(toId);
+    usedRooms.add(roomOf(fromId)!);
+    usedRooms.add(roomOf(toId)!);
+    const createdAt = now - ageH * HOUR;
+    swaps.push({
+      id: `sw${sseq}`, code: `SW-${String(sseq++).padStart(3, "0")}`, fromId, toId, fromRoomId: roomOf(fromId)!, toRoomId: roomOf(toId)!, reason, status, createdAt,
+      respondedAt: status === "awaiting_student" ? undefined : createdAt + 3 * HOUR,
+      ...extra,
+    });
+  };
+  const REASONS = [
+    "My roommate and I keep very different hours. We have both agreed to this swap.",
+    "I want to share with my course mate, who is in that room.",
+    "I'd like a lower floor because of a knee injury.",
+    "We are friends and want to swap so each of us is with our own study group.",
+    "The other room is closer to my sister's room.",
+  ];
+  // Someone asks Abena to swap (she can accept or decline in the demo).
+  const abena = DEMO_STUDENTS.secured;
+  const toAbena = paidInRooms.find((o) => ix.studentById.get(o)!.gender === "female" && roomOf(o) !== roomOf(abena) && ix.roomById.get(roomOf(o)!)!.type === ix.roomById.get(roomOf(abena)!)!.type);
+  if (toAbena) addSwap(toAbena, abena, "awaiting_student", 3, "I'd like to share with my course mate, who is in your room. Would you swap with me?");
+  for (const [i, status] of (["awaiting_approval", "awaiting_approval", "awaiting_approval", "approved", "approved", "declined", "cancelled"] as const).entries()) {
+    const a = paidInRooms.find((x) => !usedSwap.has(x) && partner(x));
+    if (!a) break;
+    const b = partner(a)!;
+    const age = status === "awaiting_approval" ? 5 + i * 9 : 40 + i * 20;
+    if (status === "approved") {
+      // Already swapped: the record keeps the rooms they started in.
+      addSwap(a, b, status, age, REASONS[i % REASONS.length], { fromRoomId: roomOf(b)!, toRoomId: roomOf(a)!, decidedAt: now - (age - 6) * HOUR, decidedBy: "Dr. Kwesi Ampofo", decisionNote: "Both students confirmed in person." });
+    } else {
+      addSwap(a, b, status, age, REASONS[i % REASONS.length], status === "cancelled" ? { respondedAt: undefined } : {});
+    }
+  }
+  state.swaps = swaps.sort((a, b) => b.createdAt - a.createdAt);
+
+  /* Renewal requests (VA-13). */
+  const renewals: RenewalRequest[] = [];
+  const eligible = paidInRooms.filter((id) => state.settings.renewal.levels.includes(ix.studentById.get(id)!.level));
+  for (const [i, id] of eligible.filter((_, k) => k % 3 === 0).slice(0, 34).entries()) {
+    const x = r();
+    const status: RenewalRequest["status"] = x < 0.6 ? "pending" : x < 0.9 ? "approved" : "declined";
+    const createdAt = now - (2 * HOUR + r() * 44 * HOUR);
+    renewals.push({
+      id: `rn${i + 1}`, studentId: id, roomId: roomOf(id)!, createdAt, status,
+      decidedAt: status === "pending" ? undefined : createdAt + 4 * HOUR,
+      decidedBy: status === "pending" ? undefined : "Mrs. Efua Danquah",
+      note: status === "declined" ? "The room is set aside for first-year students next year. You can take part in the normal pairing window." : undefined,
+    });
+  }
+  // One request that fails a check, so the officer sees why some can't be approved.
+  const flagged = state.residents.find((x) => x.notes.length && paidInRooms.includes(x.studentId) && !renewals.some((y) => y.studentId === x.studentId) && state.settings.renewal.levels.includes(ix.studentById.get(x.studentId)!.level));
+  if (flagged) renewals.push({ id: "rn-flag", studentId: flagged.studentId, roomId: roomOf(flagged.studentId)!, createdAt: now - 7 * HOUR, status: "pending" });
+  state.renewals = renewals.sort((a, b) => b.createdAt - a.createdAt);
+
+  /* Visitors (VA-11). Hosts are students who have checked in. */
+  const hosts = state.students.filter((x) => x.checkIn && x.id !== DEMO_STUDENTS.checkedIn);
+  const FIRST = ["Kofi", "Ama", "Yaw", "Akua", "Kwame", "Esi", "Kojo", "Adwoa", "Mensah", "Afua", "Daniel", "Grace"];
+  const LAST = ["Boateng", "Owusu", "Asare", "Tetteh", "Quaye", "Appiah", "Darko", "Ofori", "Antwi", "Opoku"];
+  const PURPOSE = ["Family visit", "Study session", "Dropping off items", "Friend visit", "Group project meeting"];
+  const visitors: Visitor[] = [];
+  let vseq = 1;
+  const addVisitor = (hostId: string, expectedAt: number, status: Visitor["status"], v: Partial<Visitor> = {}) => {
+    const n = vseq++;
+    visitors.push({
+      id: `v${n}`, code: `V-${String(4100 + n * 17).slice(-4)}`, hostId, name: `${pick(FIRST)} ${pick(LAST)}`, phone: `020${String(Math.floor(r() * 10_000_000)).padStart(7, "0")}`,
+      purpose: pick(PURPOSE), expectedAt, registeredAt: expectedAt - (2 + r() * 20) * HOUR, registeredBy: "student", status,
+      inAt: status === "in" || status === "out" ? expectedAt + r() * 40 * MIN : undefined,
+      outAt: status === "out" ? expectedAt + (1 + r() * 3) * HOUR : undefined,
+      idChecked: status === "in" || status === "out" ? true : undefined,
+      ...v,
+    });
+  };
+  for (let d = 5; d >= 1; d--) for (let k = 0; k < 5; k++) addVisitor(pick(hosts).id, now - d * DAY + (k - 2) * 2 * HOUR, k === 4 && d === 3 ? "cancelled" : "out");
+  for (let k = 0; k < 4; k++) addVisitor(pick(hosts).id, now - (1 + k) * HOUR, "in", k === 3 ? { registeredBy: "Mr. Joseph Addo", registeredAt: now - 4 * HOUR } : {});
+  for (let k = 0; k < 5; k++) addVisitor(pick(hosts).id, now + (1 + k * 1.5) * HOUR, "expected");
+  addVisitor(DEMO_STUDENTS.checkedIn, now + 3 * HOUR, "expected", { name: "Esi Nkrumah", purpose: "Family visit", registeredAt: now - 5 * HOUR });
+  addVisitor(DEMO_STUDENTS.checkedIn, now - 3 * DAY, "out", { name: "Adwoa Mensah", purpose: "Study session" });
+  state.visitors = visitors.sort((a, b) => b.expectedAt - a.expectedAt);
+
+  /* Complaints (VA-12). */
+  const residents = state.students.filter((x) => x.checkIn || hasPaid(ix, x.id));
+  const blockOf = (id: string) => roomOf(id)?.[0];
+  const complaints: Complaint[] = [];
+  let cseq = 1;
+  const addComplaint = (c: { studentId?: string; anonymous: boolean; category: ComplaintCategory; subject: string; body: string; status: Complaint["status"]; ageH: number; reply?: string; resolution?: string; assigneeId?: string }) => {
+    const studentId = c.studentId ?? pick(residents).id;
+    const createdAt = now - c.ageH * HOUR;
+    const messages: Complaint["messages"] = [{ at: createdAt, from: "student", text: c.body }];
+    if (c.reply) messages.push({ at: createdAt + 5 * HOUR, from: "staff", author: "Mrs. Efua Danquah", text: c.reply });
+    if (c.resolution) messages.push({ at: createdAt + 30 * HOUR, from: "staff", author: "Dr. Kwesi Ampofo", text: c.resolution });
+    complaints.push({
+      id: `cp${cseq}`, code: `CP-${String(cseq++).padStart(4, "0")}`, studentId, anonymous: c.anonymous, category: c.category, subject: c.subject, blockId: blockOf(studentId),
+      status: c.status, assigneeId: c.status === "received" ? undefined : c.assigneeId ?? "st2", createdAt, updatedAt: messages[messages.length - 1].at,
+      resolvedAt: c.status === "resolved" ? createdAt + 30 * HOUR : undefined, messages,
+    });
+  };
+  addComplaint({ studentId: DEMO_STUDENTS.checkedIn, anonymous: true, category: "noise", subject: "Loud music next door after midnight", body: "The room next to ours plays loud music most nights until about 2 am. We have asked them to stop but it keeps happening.", status: "reviewing", ageH: 30, reply: "Thank you for telling us. The block representative will speak to the rooms on your corridor this week. Let us know here if it continues." });
+  addComplaint({ anonymous: false, category: "facilities", subject: "Very low water pressure in the mornings", body: "Between 6 and 8 am the showers on our floor barely run.", status: "received", ageH: 5 });
+  addComplaint({ anonymous: true, category: "security", subject: "Back gate left open at night", body: "The back gate has been open after midnight three times this week. Anyone can walk in.", status: "received", ageH: 9 });
+  addComplaint({ anonymous: true, category: "staff", subject: "Rude treatment at the porters' desk", body: "I was shouted at when I asked for my key on Sunday evening.", status: "reviewing", ageH: 52, reply: "We are sorry this happened. We are looking into it with the porters on duty that evening." });
+  addComplaint({ anonymous: false, category: "facilities", subject: "Bins on the ground floor not emptied", body: "The bins have been full for three days and it smells.", status: "resolved", ageH: 96, reply: "We have reported this to the cleaning team.", resolution: "Bins were emptied on Thursday and collection is back to daily." });
+  addComplaint({ anonymous: false, category: "other", subject: "More study space during exams", body: "The common room fills up quickly. Could another room be opened for studying in the evenings?", status: "reviewing", ageH: 70, reply: "Good suggestion. We are checking which room can be opened after 6 pm.", assigneeId: "st1" });
+  addComplaint({ anonymous: true, category: "roommate", subject: "Roommate's guests stay overnight", body: "My roommate's friends sleep in our room several nights a week without asking.", status: "received", ageH: 14 });
+  addComplaint({ anonymous: false, category: "noise", subject: "Football in the corridor", body: "People play football in the corridor late in the evening.", status: "resolved", ageH: 160, reply: "Thanks, we will put up a notice.", resolution: "Notice sent to the block and the porters will check the corridor in the evenings." });
+  addComplaint({ anonymous: false, category: "security", subject: "Broken light by the stairs", body: "The light by the second-floor stairs has been off for a week and it is very dark at night.", status: "resolved", ageH: 120, reply: "Passed to maintenance.", resolution: "The light was replaced on Monday." });
+  addComplaint({ anonymous: true, category: "facilities", subject: "Wi-Fi drops every evening", body: "From about 8 pm the Wi-Fi disconnects every few minutes.", status: "received", ageH: 2 });
+  state.complaints = complaints.sort((a, b) => b.updatedAt - a.updatedAt);
 }

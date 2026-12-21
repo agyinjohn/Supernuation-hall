@@ -16,6 +16,11 @@ export const MODULE_LABEL: Record<Module, string> = {
   maintenance: "Maintenance",
   notices: "Notices",
   history: "Resident history",
+  waitlist: "Waitlist",
+  swaps: "Swaps",
+  renewals: "Renewals",
+  visitors: "Visitors",
+  complaints: "Complaints",
   blocks: "Blocks & floors",
   rooms: "Rooms & beds",
   students: "Students",
@@ -50,6 +55,11 @@ export const ROLE_TEMPLATES: Record<StaffRole, PermissionSet> = {
     maintenance: ["view", "create"],
     notices: ["view", "create"],
     history: ["view", "export"],
+    waitlist: ["view", "export"],
+    swaps: ["view", "approve"],
+    renewals: ["view", "approve", "export"],
+    visitors: ["view", "create", "edit", "export"],
+    complaints: ["view", "edit"],
   },
   finance_officer: {
     dashboard: ["view"],
@@ -58,6 +68,7 @@ export const ROLE_TEMPLATES: Record<StaffRole, PermissionSet> = {
     payments: ["view", "create", "approve", "export"],
     fees: ["view"],
     history: ["view", "export"],
+    renewals: ["view", "export"],
   },
   porter: {
     rooms: ["view"],
@@ -65,6 +76,7 @@ export const ROLE_TEMPLATES: Record<StaffRole, PermissionSet> = {
     allocations: ["view"],
     checkin: ["view", "create", "edit"],
     maintenance: ["view", "create"],
+    visitors: ["view", "create", "edit"],
   },
   executive: {
     dashboard: ["view", "export"],
@@ -73,6 +85,8 @@ export const ROLE_TEMPLATES: Record<StaffRole, PermissionSet> = {
     payments: ["view", "export"],
     maintenance: ["view", "export"],
     history: ["view", "export"],
+    waitlist: ["view", "export"],
+    complaints: ["view", "export"],
   },
   maintenance_supervisor: {
     dashboard: ["view"],

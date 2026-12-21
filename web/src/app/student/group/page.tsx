@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { ArrowRight, Check, Copy, Crown, LogOut, Mail, Plus, UserPlus, X } from "lucide-react";
+import { ArrowRight, Check, ChevronRight, Copy, Crown, ListOrdered, LogOut, Mail, Plus, UserPlus, X } from "lucide-react";
 import { Avatar } from "@/components/student/avatar";
 import { useMe } from "@/components/student/use-me";
 import { Dialog, useRun } from "@/components/ui/overlays";
@@ -16,6 +16,26 @@ export default function GroupPage() {
   const m = useMe();
   if (!m.group) return <NoGroup />;
   return <MyGroup />;
+}
+
+function WaitlistCard() {
+  const { state, me, ws } = useMe();
+  const entry = state.waitlist.find((e) => e.studentId === me.id && e.status === "waiting");
+  const pos = entry ? state.waitlist.filter((e) => e.status === "waiting" && e.joinedAt <= entry.joinedAt).length : 0;
+  return (
+    <Link href="/student/waitlist" className="block">
+      <Card className={cx("flex items-center gap-3 p-4 transition-colors hover:bg-background/60", entry && "border-warning/30")}>
+        <span className={cx("grid size-10 shrink-0 place-items-center rounded-xl", entry ? "bg-warning-soft text-warning" : "bg-primary-soft text-primary")}><ListOrdered className="size-5" aria-hidden /></span>
+        <span className="min-w-0 flex-1">
+          <span className="block font-medium">{entry ? `You're number ${pos} on the waitlist` : "No roommates? Join the waitlist"}</span>
+          <span className="block text-xs text-text-secondary">
+            {entry ? "We'll place you in a free bed when the pairing window closes." : ws === "open" ? "We'll match you with other students and give you a leftover bed when the window closes." : "Leftover beds are given out from the waitlist."}
+          </span>
+        </span>
+        <ChevronRight className="size-5 text-text-muted" aria-hidden />
+      </Card>
+    </Link>
+  );
 }
 
 function NoGroup() {
@@ -32,6 +52,8 @@ function NoGroup() {
         <p className="mt-1 text-sm text-text-secondary">Your group size must match the room type. Everyone in a group must be the same gender and on the eligible list.</p>
       </div>
       {closed && <p className="rounded-lg bg-neutral-soft px-3 py-2 text-sm text-text-secondary">The pairing window is {ws === "scheduled" ? "not open yet" : "closed"}, so you can&apos;t form or join a group right now.</p>}
+
+      <WaitlistCard />
 
       {invites.length > 0 && (
         <section>

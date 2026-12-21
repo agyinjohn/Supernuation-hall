@@ -4,6 +4,7 @@
  */
 import type {
   Group,
+  MatchProfile,
   HallState,
   JobPriority,
   MaintenanceJob,
@@ -13,6 +14,7 @@ import type {
   RoomStatus,
   Student,
   StudentStatus,
+  SwapRequest,
 } from "./types";
 
 export interface Indexes {
@@ -237,3 +239,115 @@ export function staysFor(s: HallState, ix: Indexes, studentId: string) {
     b.academicYear.localeCompare(a.academicYear),
   );
 }
+
+/* ---------- Release 3 ---------- */
+
+export const PROFILE_LABEL = {
+  study: { morning: "Studies in the morning", evening: "Studies in the evening", night: "Studies late at night" },
+  sleep: { early: "Sleeps early", late: "Sleeps late" },
+  noise: { quiet: "Likes it quiet", some: "Some noise is fine", lively: "Likes a lively room" },
+} as const;
+
+/** How many of the three profile answers two students share (0 to 3). */
+export function profileMatch(a?: MatchProfile, b?: MatchProfile) {
+  if (!a || !b) return 0;
+  return Number(a.study === b.study) + Number(a.sleep === b.sleep) + Number(a.noise === b.noise);
+}
+
+/** Beds still free in a room: open, not held, minus members already in it. */
+export function freeBeds(ix: Indexes, room: Room) {
+  if (room.manualStatus !== "open" || ix.holdByRoom.has(room.id)) return 0;
+  const g = ix.groupByRoom.get(room.id);
+  return room.type - (g ? g.members.length : 0);
+}
+
+export interface LeftoverPlan {
+  placements: { entryId: string; studentId: string; roomId: string; joinsGroup: boolean; match: number }[];
+  unplaced: { entryId: string; studentId: string; reason: string }[];
+}
+
+/**
+ * Leftover allocation (VA-02, TR-09). First come, first served from the
+ * waitlist. Each student gets the room type they ranked highest that still
+ * has a bed for their gender. Part-filled rooms are filled before empty ones,
+ * and students who asked for matching go with the closest profile.
+ */
+export function planLeftovers(s: HallState, ix: Indexes): LeftoverPlan {
+  const free = new Map<string, number>();
+  for (const room of s.rooms) {
+    const n = freeBeds(ix, room);
+    if (n > 0) free.set(room.id, n);
+  }
+  const placedIn = new Map<string, { profile?: MatchProfile }[]>();
+  const plan: LeftoverPlan = { placements: [], unplaced: [] };
+  const queue = s.waitlist.filter((e) => e.status === "waiting").sort((a, b) => a.joinedAt - b.joinedAt);
+  for (const e of queue) {
+    const st = ix.studentById.get(e.studentId);
+    if (!st) continue;
+    if (ix.groupByStudent.get(st.id)) {
+      plan.unplaced.push({ entryId: e.id, studentId: st.id, reason: "Joined a group since signing up" });
+      continue;
+    }
+    let best: { roomId: string; score: number; joins: boolean; match: number } | null = null;
+    for (const [roomId, n] of free) {
+      if (n <= 0) continue;
+      const room = ix.roomById.get(roomId)!;
+      const rank = e.roomTypes.indexOf(room.type);
+      if (rank < 0 || (room.gender !== "mixed" && room.gender !== st.gender)) continue;
+      const joins = !!ix.groupByRoom.get(roomId) || (placedIn.get(roomId)?.length ?? 0) > 0;
+      const mates = placedIn.get(roomId) ?? [];
+      const match = e.mode === "profile" ? mates.reduce((m, x) => Math.max(m, profileMatch(e.profile, x.profile)), 0) : 0;
+      const score = -rank * 100 + (joins ? 20 : 0) + match * 5;
+      if (!best || score > best.score || (score === best.score && roomId < best.roomId)) best = { roomId, score, joins, match };
+    }
+    if (!best) {
+      plan.unplaced.push({ entryId: e.id, studentId: st.id, reason: `No free ${e.roomTypes.map((t) => `${t} in 1`).join(" or ")} bed for ${st.gender === "male" ? "men" : "women"}` });
+      continue;
+    }
+    free.set(best.roomId, free.get(best.roomId)! - 1);
+    placedIn.set(best.roomId, [...(placedIn.get(best.roomId) ?? []), { profile: e.mode === "profile" ? e.profile : undefined }]);
+    plan.placements.push({ entryId: e.id, studentId: st.id, roomId: best.roomId, joinsGroup: best.joins, match: best.match });
+  }
+  return plan;
+}
+
+/** Rule checks shown to the officer before approving a swap (VA-03). */
+export function swapChecks(s: HallState, ix: Indexes, sw: SwapRequest) {
+  const a = ix.studentById.get(sw.fromId);
+  const b = ix.studentById.get(sw.toId);
+  const ga = ix.groupByStudent.get(sw.fromId);
+  const gb = ix.groupByStudent.get(sw.toId);
+  const ra = ga?.roomId ? ix.roomById.get(ga.roomId) : undefined;
+  const rb = gb?.roomId ? ix.roomById.get(gb.roomId) : undefined;
+  return [
+    { label: "Both still in the rooms they asked to swap", ok: ra?.id === sw.fromRoomId && rb?.id === sw.toRoomId },
+    { label: "Same gender", ok: !!a && !!b && a.gender === b.gender },
+    { label: "Same room type, so the fee doesn't change", ok: !!ra && !!rb && ra.type === rb.type },
+    { label: "Both have paid for their bed", ok: hasPaid(ix, sw.fromId) && hasPaid(ix, sw.toId) },
+  ];
+}
+
+export const isOpenSwap = (sw: SwapRequest) => sw.status === "awaiting_student" || sw.status === "awaiting_approval";
+
+/** Rule checks for a bed renewal (VA-13). */
+export function renewalChecks(s: HallState, ix: Indexes, studentId: string) {
+  const st = ix.studentById.get(studentId);
+  const g = ix.groupByStudent.get(studentId);
+  const notes = s.residents.filter((r) => r.studentId === studentId).flatMap((r) => r.notes);
+  const lv = s.settings.renewal.levels;
+  return [
+    { label: lv.length ? `Level ${lv.join(", ")} can renew` : "Every level can renew", ok: !!st && (lv.length === 0 || lv.includes(st.level)) },
+    { label: "Has a room this year", ok: !!g?.roomId },
+    { label: "Paid for this year", ok: hasPaid(ix, studentId) },
+    { label: "No damage or conduct notes", ok: notes.length === 0, detail: notes[0] },
+  ];
+}
+
+export function renewalState(s: HallState, now: number): "scheduled" | "open" | "closed" {
+  const r = s.settings.renewal;
+  if (now < r.opensAt) return "scheduled";
+  if (now > r.closesAt) return "closed";
+  return "open";
+}
+
+export const typesLabel = (types: number[]) => types.map((t) => `${t} in 1`).join(", then ");

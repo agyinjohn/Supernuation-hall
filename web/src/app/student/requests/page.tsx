@@ -35,8 +35,8 @@ export default function RequestsPage() {
 
   return (
     <div className="space-y-5">
-      <Link href="/student/room" className="-ml-1 inline-flex items-center gap-1 rounded-md px-1 py-0.5 text-sm text-text-secondary hover:text-text">
-        <ArrowLeft className="size-4" aria-hidden /> My room
+      <Link href="/student/help" className="-ml-1 inline-flex items-center gap-1 rounded-md px-1 py-0.5 text-sm text-text-secondary hover:text-text">
+        <ArrowLeft className="size-4" aria-hidden /> Help
       </Link>
       <div className="flex items-end justify-between gap-3">
         <div>

@@ -170,6 +170,11 @@ export type Module =
   | "maintenance"
   | "notices"
   | "history"
+  | "waitlist"
+  | "swaps"
+  | "renewals"
+  | "visitors"
+  | "complaints"
   | "blocks"
   | "rooms"
   | "students"
@@ -214,6 +219,16 @@ export interface Settings {
   paymentDeadline: number;
   academicYear: string;
   eligibilityListActive: boolean;
+  /** Bed renewal for the next academic year (VA-13). */
+  renewal: RenewalSettings;
+}
+
+export interface RenewalSettings {
+  nextYear: string;
+  opensAt: number;
+  closesAt: number;
+  /** Levels that may renew. Final-year students usually can't. */
+  levels: Level[];
 }
 
 export type NoticeChannel = "app" | "sms" | "email";
@@ -307,6 +322,117 @@ export interface Residency {
   notes: string[];
 }
 
+/* ---------- Waitlist and leftover beds (VA-01, VA-02, TR-09) ---------- */
+
+export type MatchMode = "random" | "profile";
+
+/** Short preference profile used to match strangers (VA-01). */
+export interface MatchProfile {
+  study: "morning" | "evening" | "night";
+  sleep: "early" | "late";
+  noise: "quiet" | "some" | "lively";
+}
+
+export interface WaitlistEntry {
+  id: string;
+  studentId: string;
+  /** Room types the student will accept, most wanted first. */
+  roomTypes: RoomType[];
+  mode: MatchMode;
+  profile?: MatchProfile;
+  joinedAt: number;
+  status: "waiting" | "allocated" | "withdrawn";
+  roomId?: string;
+  allocatedAt?: number;
+}
+
+/* ---------- Swaps (VA-03) ---------- */
+
+export type SwapStatus = "awaiting_student" | "awaiting_approval" | "approved" | "declined" | "rejected" | "cancelled";
+
+export interface SwapRequest {
+  id: string;
+  code: string; // SW-001
+  fromId: string;
+  toId: string;
+  /** Rooms at the time of the request. */
+  fromRoomId: string;
+  toRoomId: string;
+  reason: string;
+  status: SwapStatus;
+  createdAt: number;
+  respondedAt?: number;
+  decidedAt?: number;
+  decidedBy?: string;
+  decisionNote?: string;
+}
+
+/* ---------- Renewal (VA-13) ---------- */
+
+export interface RenewalRequest {
+  id: string;
+  studentId: string;
+  roomId: string;
+  createdAt: number;
+  status: "pending" | "approved" | "declined" | "withdrawn";
+  decidedAt?: number;
+  decidedBy?: string;
+  note?: string;
+}
+
+/* ---------- Visitors (VA-11) ---------- */
+
+export interface Visitor {
+  id: string;
+  /** Pass code the visitor shows at the desk. */
+  code: string;
+  hostId: string;
+  name: string;
+  phone: string;
+  purpose: string;
+  expectedAt: number;
+  registeredAt: number;
+  /** "student", or the staff name for walk-ins. */
+  registeredBy: string;
+  status: "expected" | "in" | "out" | "cancelled";
+  inAt?: number;
+  outAt?: number;
+  idChecked?: boolean;
+}
+
+/* ---------- Complaints (VA-12) ---------- */
+
+export type ComplaintCategory = "noise" | "roommate" | "facilities" | "security" | "staff" | "other";
+export type ComplaintStatus = "received" | "reviewing" | "resolved";
+
+export interface ComplaintMessage {
+  at: number;
+  from: "student" | "staff";
+  /** Staff name. Empty for the student, so anonymous reports stay anonymous. */
+  author?: string;
+  text: string;
+}
+
+export interface Complaint {
+  id: string;
+  code: string; // CP-0001
+  /**
+   * Kept so the student can follow their own report. For anonymous reports
+   * the API must never return this to staff.
+   */
+  studentId: string;
+  anonymous: boolean;
+  category: ComplaintCategory;
+  subject: string;
+  blockId?: string;
+  status: ComplaintStatus;
+  assigneeId?: string;
+  createdAt: number;
+  updatedAt: number;
+  resolvedAt?: number;
+  messages: ComplaintMessage[];
+}
+
 export interface HallState {
   blocks: Block[];
   rooms: Room[];
@@ -322,6 +448,11 @@ export interface HallState {
   recurring: RecurringJob[];
   /** Past academic years. The current year is derived from live data. */
   residents: Residency[];
+  waitlist: WaitlistEntry[];
+  swaps: SwapRequest[];
+  renewals: RenewalRequest[];
+  visitors: Visitor[];
+  complaints: Complaint[];
   /** Student ID signed in to the student portal (demo). */
   studentSession?: string;
   /** Staff ID signed in to the admin portal (demo). */

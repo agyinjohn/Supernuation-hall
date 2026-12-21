@@ -70,6 +70,14 @@ export function fmtDuration(ms: number) {
   return `${minutes}:${String(seconds).padStart(2, "0")}`;
 }
 
+/** Coarse length of stay, e.g. "50m" or "3h 24m". */
+export function fmtStay(ms: number) {
+  const { days, hours, minutes } = splitDuration(ms);
+  if (days > 0) return `${days}d ${hours}h`;
+  if (hours > 0) return `${hours}h ${minutes}m`;
+  return `${Math.max(1, minutes)}m`;
+}
+
 export const roomTypeLabel = (t: RoomType) => `${t} in 1`;
 export const levelLabel = (l: Level) => `Level ${l}`;
 

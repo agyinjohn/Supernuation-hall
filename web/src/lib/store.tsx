@@ -14,7 +14,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { audienceStudentIds, buildIndexes, hasPaid, isFull, type Indexes } from "./derive";
+import { audienceStudentIds, buildIndexes, hasPaid, isFull, isOpenSwap, planLeftovers, renewalChecks, renewalState, swapChecks, type Indexes } from "./derive";
 import { ROLE_TEMPLATES, ROLE_LABEL } from "./roles";
 import { createSeed } from "./seed";
 import type {
@@ -37,10 +37,15 @@ import type {
   MaintenanceJob,
   NoticeAudience,
   NoticeChannel,
+  ComplaintCategory,
+  ComplaintStatus,
+  MatchMode,
+  MatchProfile,
+  RenewalSettings,
 } from "./types";
 import { ghs } from "./format";
 
-const STORAGE_KEY = "superannuation-hall-demo-v2";
+const STORAGE_KEY = "superannuation-hall-demo-v3";
 
 type Result = { ok: true; message?: string } | { ok: false; error: string };
 const ok = (message?: string): Result => ({ ok: true, message });
@@ -188,6 +193,11 @@ function makeActions(update: (fn: (d: HallState) => void) => void, get: () => Ha
       room.statusNote = undefined;
       room.statusJobId = undefined;
     }
+  };
+
+  /** A student who joins a group no longer needs a leftover bed. */
+  const dropFromWaitlist = (d: HallState, studentId: string) => {
+    for (const e of d.waitlist) if (e.studentId === studentId && e.status === "waiting") e.status = "withdrawn";
   };
 
   const myGroup = (d: HallState) =>
@@ -451,6 +461,7 @@ function makeActions(update: (fn: (d: HallState) => void) => void, get: () => Ha
       if (myGroup(s)) return fail("You are already in a group.");
       update((d) => {
         const id = d.studentSession!;
+        dropFromWaitlist(d, id);
         d.groups.forEach((g) => (g.members = g.members.filter((m) => !(m.studentId === id && m.state === "invited"))));
         d.groups.push({
           id: `g${Date.now()}`,
@@ -512,6 +523,7 @@ function makeActions(update: (fn: (d: HallState) => void) => void, get: () => Ha
         const dg = d.groups.find((x) => x.id === groupId)!;
         if (accept) {
           dg.members.find((m) => m.studentId === id)!.state = "accepted";
+          dropFromWaitlist(d, id);
           d.groups.forEach((o) => o.id !== groupId && (o.members = o.members.filter((x) => !(x.studentId === id && x.state === "invited"))));
         } else dg.members = dg.members.filter((m) => m.studentId !== id);
       });
@@ -532,6 +544,7 @@ function makeActions(update: (fn: (d: HallState) => void) => void, get: () => Ha
         const dg = d.groups.find((x) => x.id === g.id)!;
         dg.members = dg.members.filter((m) => m.studentId !== me.id);
         dg.members.push({ studentId: me.id, state: "accepted", joinedAt: Date.now() });
+        dropFromWaitlist(d, me.id);
         d.groups.forEach((o) => o.id !== g.id && (o.members = o.members.filter((x) => !(x.studentId === me.id && x.state === "invited"))));
       });
       return ok(`You joined ${leader.name}'s group.`);
@@ -818,6 +831,293 @@ function makeActions(update: (fn: (d: HallState) => void) => void, get: () => Ha
         log(d, input.scheduledFor ? "Scheduled notice" : "Sent notice", input.title.trim(), `${recipients} recipients`);
       });
       return ok(input.scheduledFor ? `Scheduled for ${recipients} students.` : `Sent to ${recipients} students.`);
+    },
+
+    /* ---------- Waitlist and leftover beds (VA-01, VA-02, TR-09) ---------- */
+    joinWaitlist(input: { roomTypes: RoomType[]; mode: MatchMode; profile?: MatchProfile }): Result {
+      const s = get();
+      const ix = buildIndexes(s, Date.now());
+      const me = ix.studentById.get(s.studentSession ?? "");
+      if (!me) return fail("Sign in first.");
+      if (ix.groupByStudent.get(me.id)) return fail("Leave your group first. The waitlist is for students without a group.");
+      if (!input.roomTypes.length) return fail("Choose at least one room type.");
+      if (input.mode === "profile" && !input.profile) return fail("Answer the three matching questions.");
+      if (s.waitlist.some((e) => e.studentId === me.id && e.status === "waiting")) return fail("You are already on the waitlist.");
+      update((d) => {
+        d.waitlist.push({ id: `wl-${Date.now()}`, studentId: me.id, roomTypes: input.roomTypes, mode: input.mode, profile: input.mode === "profile" ? input.profile : undefined, joinedAt: Date.now(), status: "waiting" });
+      });
+      return ok("You're on the waitlist. We'll send you an SMS when a bed is found.");
+    },
+    leaveWaitlist(): Result {
+      update((d) => {
+        const e = d.waitlist.find((x) => x.studentId === d.studentSession && x.status === "waiting");
+        if (e) e.status = "withdrawn";
+      });
+      return ok("You've left the waitlist.");
+    },
+    runLeftovers(): Result {
+      const s = get();
+      const ix = buildIndexes(s, Date.now());
+      const plan = planLeftovers(s, ix);
+      if (!plan.placements.length) return fail("No one on the waitlist can be placed right now.");
+      update((d) => {
+        const now = Date.now();
+        for (const p of plan.placements) {
+          const room = d.rooms.find((x) => x.id === p.roomId)!;
+          const g = d.groups.find((x) => x.roomId === p.roomId);
+          if (g) g.members.push({ studentId: p.studentId, state: "accepted", joinedAt: now });
+          else
+            d.groups.push({
+              id: `g${now}-${p.studentId}`, code: `GRP-${String(d.groups.length + 1).padStart(3, "0")}`, shareCode: randomCode(), type: room.type,
+              leaderId: p.studentId, members: [{ studentId: p.studentId, state: "accepted", joinedAt: now }], roomId: p.roomId, confirmedAt: now, createdAt: now,
+            });
+          const e = d.waitlist.find((x) => x.id === p.entryId)!;
+          e.status = "allocated";
+          e.roomId = p.roomId;
+          e.allocatedAt = now;
+        }
+        log(d, "Ran leftover allocation", `${plan.placements.length} students placed from the waitlist`, plan.unplaced.length ? `${plan.unplaced.length} could not be placed` : undefined);
+      });
+      return ok(`${plan.placements.length} students placed. Each gets an SMS to pay for their bed.`);
+    },
+
+    /* ---------- Swaps (VA-03) ---------- */
+    requestSwap(toId: string, reason: string): Result {
+      const s = get();
+      const ix = buildIndexes(s, Date.now());
+      const me = ix.studentById.get(s.studentSession ?? "");
+      const other = ix.studentById.get(toId.trim());
+      const myRoom = me && ix.groupByStudent.get(me.id)?.roomId;
+      const theirRoom = other && ix.groupByStudent.get(other.id)?.roomId;
+      if (!me || !myRoom || !hasPaid(ix, me.id)) return fail("You can ask for a swap once your bed is secured.");
+      if (!other || other.id === me.id) return fail("We couldn't find that student ID.");
+      if (!theirRoom || !hasPaid(ix, other.id)) return fail(`${other.name} doesn't have a secured bed yet.`);
+      if (other.gender !== me.gender) return fail("You can only swap with a student in a room for your gender.");
+      if (theirRoom === myRoom) return fail("You are already in the same room.");
+      if (ix.roomById.get(theirRoom)!.type !== ix.roomById.get(myRoom)!.type) return fail("Swaps are only between rooms of the same type, so neither fee changes.");
+      if (reason.trim().length < 10) return fail("Give a short reason for the hall office.");
+      if (s.swaps.some((x) => isOpenSwap(x) && [x.fromId, x.toId].some((id) => id === me.id || id === other.id))) return fail("One of you already has a swap request open.");
+      let code = "";
+      update((d) => {
+        const n = d.swaps.reduce((m, x) => Math.max(m, Number(x.code.slice(3))), 0) + 1;
+        code = `SW-${String(n).padStart(3, "0")}`;
+        d.swaps.unshift({ id: `sw-${Date.now()}`, code, fromId: me.id, toId: other.id, fromRoomId: myRoom, toRoomId: theirRoom, reason: reason.trim(), status: "awaiting_student", createdAt: Date.now() });
+      });
+      return ok(`Request ${code} sent to ${other.name}.`);
+    },
+    respondSwap(id: string, accept: boolean): Result {
+      update((d) => {
+        const x = d.swaps.find((y) => y.id === id);
+        if (!x || x.status !== "awaiting_student") return;
+        x.status = accept ? "awaiting_approval" : "declined";
+        x.respondedAt = Date.now();
+      });
+      return ok(accept ? "Accepted. The hall office will review the swap." : "Swap declined.");
+    },
+    cancelSwap(id: string): Result {
+      update((d) => {
+        const x = d.swaps.find((y) => y.id === id);
+        if (x && isOpenSwap(x)) x.status = "cancelled";
+      });
+      return ok("Swap request cancelled.");
+    },
+    decideSwap(id: string, approve: boolean, note: string): Result {
+      const s = get();
+      const ix = buildIndexes(s, Date.now());
+      const sw = s.swaps.find((x) => x.id === id);
+      if (!sw || sw.status !== "awaiting_approval") return fail("This request is no longer waiting for approval.");
+      if (!approve && !note.trim()) return fail("Tell the students why the swap was rejected.");
+      if (approve && swapChecks(s, ix, sw).some((c) => !c.ok)) return fail("This swap no longer passes every check.");
+      update((d) => {
+        const x = d.swaps.find((y) => y.id === id)!;
+        x.status = approve ? "approved" : "rejected";
+        x.decidedAt = Date.now();
+        x.decidedBy = actorOf(d)?.name ?? "Staff";
+        x.decisionNote = note.trim() || undefined;
+        if (approve) {
+          const ga = d.groups.find((g) => g.roomId === x.fromRoomId)!;
+          const gb = d.groups.find((g) => g.roomId === x.toRoomId)!;
+          const ma = ga.members.find((m) => m.studentId === x.fromId)!;
+          const mb = gb.members.find((m) => m.studentId === x.toId)!;
+          ma.studentId = x.toId;
+          mb.studentId = x.fromId;
+          if (ga.leaderId === x.fromId) ga.leaderId = x.toId;
+          if (gb.leaderId === x.toId) gb.leaderId = x.fromId;
+        }
+        const a = d.students.find((y) => y.id === x.fromId)?.name;
+        const b = d.students.find((y) => y.id === x.toId)?.name;
+        log(d, approve ? "Approved swap" : "Rejected swap", `${x.code}: ${a} (${x.fromRoomId}) ↔ ${b} (${x.toRoomId})`, note.trim() || undefined);
+      });
+      return ok(approve ? "Swap approved. Both students are notified and their rooms are updated." : "Swap rejected. Both students are notified.");
+    },
+
+    /* ---------- Renewal (VA-13) ---------- */
+    requestRenewal(): Result {
+      const s = get();
+      const ix = buildIndexes(s, Date.now());
+      const id = s.studentSession ?? "";
+      if (renewalState(s, Date.now()) !== "open") return fail("Renewal is not open right now.");
+      const failed = renewalChecks(s, ix, id).find((c) => !c.ok);
+      if (failed) return fail(`You can't renew yet: ${failed.label.toLowerCase()}.`);
+      if (s.renewals.some((x) => x.studentId === id && (x.status === "pending" || x.status === "approved"))) return fail("You have already asked to renew.");
+      update((d) => {
+        d.renewals.unshift({ id: `rn-${Date.now()}`, studentId: id, roomId: ix.groupByStudent.get(id)!.roomId!, createdAt: Date.now(), status: "pending" });
+      });
+      return ok("Request sent. The hall office will confirm before the next pairing window.");
+    },
+    withdrawRenewal(): Result {
+      update((d) => {
+        const x = d.renewals.find((y) => y.studentId === d.studentSession && y.status === "pending");
+        if (x) x.status = "withdrawn";
+      });
+      return ok("Renewal request withdrawn.");
+    },
+    decideRenewals(ids: string[], approve: boolean, note: string): Result {
+      if (!ids.length) return fail("Select at least one request.");
+      if (!approve && !note.trim()) return fail("Tell the students why.");
+      update((d) => {
+        const by = actorOf(d)?.name ?? "Staff";
+        for (const id of ids) {
+          const x = d.renewals.find((y) => y.id === id);
+          if (!x || x.status !== "pending") continue;
+          x.status = approve ? "approved" : "declined";
+          x.decidedAt = Date.now();
+          x.decidedBy = by;
+          x.note = note.trim() || undefined;
+        }
+        log(d, approve ? "Approved renewals" : "Declined renewals", `${ids.length} request${ids.length > 1 ? "s" : ""} for ${d.settings.renewal.nextYear}`, note.trim() || undefined);
+      });
+      return ok(`${ids.length} request${ids.length > 1 ? "s" : ""} ${approve ? "approved" : "declined"}.`);
+    },
+    saveRenewalSettings(input: RenewalSettings): Result {
+      if (input.closesAt <= input.opensAt) return fail("The closing date must be after the opening date.");
+      update((d) => {
+        d.settings.renewal = input;
+        log(d, "Updated renewal settings", `${input.nextYear}: levels ${input.levels.length ? input.levels.join(", ") : "all"}`);
+      });
+      return ok("Renewal settings saved.");
+    },
+
+    /* ---------- Visitors (VA-11) ---------- */
+    registerVisitor(input: { name: string; phone: string; purpose: string; expectedAt: number }): Result {
+      const s = get();
+      const ix = buildIndexes(s, Date.now());
+      const me = ix.studentById.get(s.studentSession ?? "");
+      if (!me || !ix.groupByStudent.get(me.id)?.roomId) return fail("You need a room in the hall to register visitors.");
+      if (input.name.trim().length < 3) return fail("Enter your visitor's full name.");
+      if (!/^0\d{9}$/.test(input.phone.replace(/\s/g, ""))) return fail("Enter a 10-digit phone number, e.g. 0241234567.");
+      if (input.expectedAt < Date.now() - 30 * 60_000) return fail("Choose a time from now on.");
+      let code = "";
+      update((d) => {
+        code = `V-${String(Date.now()).slice(-4)}`;
+        d.visitors.unshift({ id: `v-${Date.now()}`, code, hostId: me.id, name: input.name.trim(), phone: input.phone.replace(/\s/g, ""), purpose: input.purpose.trim() || "Visit", expectedAt: input.expectedAt, registeredAt: Date.now(), registeredBy: "student", status: "expected" });
+      });
+      return ok(`Registered. Give your visitor the pass code ${code}.`);
+    },
+    cancelVisitor(id: string): Result {
+      update((d) => {
+        const v = d.visitors.find((x) => x.id === id);
+        if (v && v.status === "expected") v.status = "cancelled";
+      });
+      return ok("Visit cancelled.");
+    },
+    walkInVisitor(input: { hostId: string; name: string; phone: string; purpose: string; idChecked: boolean }): Result {
+      const s = get();
+      const ix = buildIndexes(s, Date.now());
+      const host = ix.studentById.get(input.hostId.trim());
+      if (!host || !ix.groupByStudent.get(host.id)?.roomId) return fail("Enter the student ID of a resident.");
+      if (input.name.trim().length < 3) return fail("Enter the visitor's full name.");
+      if (!/^0\d{9}$/.test(input.phone.replace(/\s/g, ""))) return fail("Enter a 10-digit phone number.");
+      if (!input.idChecked) return fail("Check the visitor's ID before signing them in.");
+      update((d) => {
+        const now = Date.now();
+        const by = actorOf(d)?.name ?? "Porter";
+        d.visitors.unshift({ id: `v-${now}`, code: `V-${String(now).slice(-4)}`, hostId: host.id, name: input.name.trim(), phone: input.phone.replace(/\s/g, ""), purpose: input.purpose.trim() || "Visit", expectedAt: now, registeredAt: now, registeredBy: by, status: "in", inAt: now, idChecked: true });
+      });
+      return ok(`${input.name.trim()} signed in to see ${host.name}.`);
+    },
+    signInVisitor(id: string, idChecked: boolean): Result {
+      if (!idChecked) return fail("Check the visitor's ID before signing them in.");
+      update((d) => {
+        const v = d.visitors.find((x) => x.id === id);
+        if (v && v.status === "expected") Object.assign(v, { status: "in", inAt: Date.now(), idChecked: true });
+      });
+      return ok("Signed in.");
+    },
+    signOutVisitor(id: string): Result {
+      update((d) => {
+        const v = d.visitors.find((x) => x.id === id);
+        if (v && v.status === "in") Object.assign(v, { status: "out", outAt: Date.now() });
+      });
+      return ok("Signed out.");
+    },
+
+    /* ---------- Complaints (VA-12) ---------- */
+    submitComplaint(input: { category: ComplaintCategory; subject: string; body: string; anonymous: boolean }): Result {
+      const s = get();
+      const ix = buildIndexes(s, Date.now());
+      const me = ix.studentById.get(s.studentSession ?? "");
+      if (!me) return fail("Sign in first.");
+      if (input.subject.trim().length < 5) return fail("Add a short subject.");
+      if (input.body.trim().length < 15) return fail("Describe what happened so the hall office can act on it.");
+      let code = "";
+      update((d) => {
+        const now = Date.now();
+        const n = d.complaints.reduce((m, x) => Math.max(m, Number(x.code.slice(3))), 0) + 1;
+        code = `CP-${String(n).padStart(4, "0")}`;
+        d.complaints.unshift({
+          id: `cp-${now}`, code, studentId: me.id, anonymous: input.anonymous, category: input.category, subject: input.subject.trim(),
+          blockId: ix.groupByStudent.get(me.id)?.roomId?.[0], status: "received", createdAt: now, updatedAt: now,
+          messages: [{ at: now, from: "student", text: input.body.trim() }],
+        });
+      });
+      return ok(`Sent. Your reference is ${code}.`);
+    },
+    staffReplyComplaint(id: string, text: string): Result {
+      if (text.trim().length < 2) return fail("Write a reply.");
+      update((d) => {
+        const c = d.complaints.find((x) => x.id === id);
+        if (!c) return;
+        c.messages.push({ at: Date.now(), from: "staff", author: actorOf(d)?.name ?? "Hall office", text: text.trim() });
+        c.updatedAt = Date.now();
+        if (c.status === "received") c.status = "reviewing";
+      });
+      return ok("Reply sent to the student.");
+    },
+    studentReplyComplaint(id: string, text: string): Result {
+      if (text.trim().length < 2) return fail("Write a reply.");
+      update((d) => {
+        const c = d.complaints.find((x) => x.id === id && x.studentId === d.studentSession);
+        if (!c) return;
+        c.messages.push({ at: Date.now(), from: "student", text: text.trim() });
+        c.updatedAt = Date.now();
+        if (c.status === "resolved") c.status = "reviewing";
+      });
+      return ok("Reply sent.");
+    },
+    assignComplaint(id: string, staffId: string): Result {
+      update((d) => {
+        const c = d.complaints.find((x) => x.id === id);
+        if (!c) return;
+        c.assigneeId = staffId || undefined;
+        if (staffId && c.status === "received") c.status = "reviewing";
+        c.updatedAt = Date.now();
+        log(d, "Assigned complaint", `${c.code} · ${d.staff.find((x) => x.id === staffId)?.name ?? "nobody"}`);
+      });
+      return ok("Assigned.");
+    },
+    setComplaintStatus(id: string, status: ComplaintStatus, note: string): Result {
+      if (status === "resolved" && note.trim().length < 5) return fail("Tell the student what was done.");
+      update((d) => {
+        const c = d.complaints.find((x) => x.id === id);
+        if (!c) return;
+        c.status = status;
+        c.updatedAt = Date.now();
+        c.resolvedAt = status === "resolved" ? Date.now() : undefined;
+        if (note.trim()) c.messages.push({ at: Date.now(), from: "staff", author: actorOf(d)?.name ?? "Hall office", text: note.trim() });
+        log(d, status === "resolved" ? "Resolved complaint" : "Reopened complaint", c.code);
+      });
+      return ok(status === "resolved" ? "Marked resolved. The student is notified." : "Complaint reopened.");
     },
   };
 }

@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, type ReactNode } from "react";
-import { BedDouble, Home, User, Users, Wallet } from "lucide-react";
+import { BedDouble, Home, LifeBuoy, Users, Wallet } from "lucide-react";
 import { Crest } from "@/components/crest";
 import { initials } from "@/components/student/avatar";
 import { cx } from "@/components/ui/primitives";
@@ -14,8 +14,15 @@ const TABS = [
   { href: "/student/group", label: "My group", icon: Users },
   { href: "/student/pay", label: "Payments", icon: Wallet },
   { href: "/student/room", label: "My room", icon: BedDouble },
-  { href: "/student/profile", label: "Profile", icon: User },
+  { href: "/student/help", label: "Help", icon: LifeBuoy },
 ];
+
+/** Pages that live under a tab without being its own route. Profile opens from the avatar. */
+const SECTIONS: Record<string, string[]> = {
+  "/student/group": ["/student/rooms", "/student/waitlist"],
+  "/student/room": ["/student/letter", "/student/swap", "/student/renew"],
+  "/student/help": ["/student/requests", "/student/visitors", "/student/complaints"],
+};
 
 export function StudentShell({ children }: { children: ReactNode }) {
   const { state, ix } = useStore();
@@ -34,7 +41,7 @@ export function StudentShell({ children }: { children: ReactNode }) {
   const active = (href: string) =>
     href === "/student"
       ? pathname === "/student"
-      : pathname === href || pathname.startsWith(`${href}/`) || (href === "/student/group" && pathname.startsWith("/student/rooms")) || (href === "/student/room" && (pathname.startsWith("/student/letter") || pathname.startsWith("/student/requests")));
+      : pathname === href || pathname.startsWith(`${href}/`) || (SECTIONS[href] ?? []).some((p) => pathname.startsWith(p));
 
   return (
     <div className="min-h-dvh bg-background">

@@ -1,15 +1,21 @@
 "use client";
 
 import Link from "next/link";
-import { ArrowRight, BedDouble, ChevronRight, Clock, Crown, LogIn, QrCode, ShieldAlert, ShieldCheck, Wrench } from "lucide-react";
+import { ArrowLeftRight, ArrowRight, BedDouble, CalendarCheck, Clock, Crown, LogIn, QrCode, ShieldAlert, ShieldCheck, Wrench } from "lucide-react";
+import { ActionRow } from "@/components/student/action-row";
 import { Avatar } from "@/components/student/avatar";
 import { useMe } from "@/components/student/use-me";
 import { Button, Card, cx } from "@/components/ui/primitives";
 import { Badge } from "@/components/ui/status";
+import { isOpenSwap, renewalState } from "@/lib/derive";
 import { fmtDate, ghs, roomTypeLabel } from "@/lib/format";
 
 export default function MyRoom() {
-  const { group, room, status, state, ix, me, fee } = useMe();
+  const { group, room, status, state, ix, me, fee, now } = useMe();
+  const incomingSwap = state.swaps.find((x) => x.toId === me.id && x.status === "awaiting_student");
+  const mySwap = state.swaps.find((x) => isOpenSwap(x) && (x.fromId === me.id || x.toId === me.id));
+  const renewal = state.renewals.find((x) => x.studentId === me.id && x.status !== "withdrawn");
+  const renewalOpen = renewalState(state, now) === "open";
   const openRepairs = state.jobs.filter((j) => j.roomId === group?.roomId && j.status !== "closed").length;
   const toConfirm = state.jobs.filter((j) => j.reporterStudentId === me.id && j.status === "fixed").length;
 
@@ -135,22 +141,25 @@ export default function MyRoom() {
           tone={toConfirm ? "warning" : "muted"}
           disabled={!secured}
         />
+        <ActionRow
+          href="/student/swap"
+          icon={ArrowLeftRight}
+          title="Swap rooms"
+          body={incomingSwap ? `${ix.studentById.get(incomingSwap.fromId)?.name} asked to swap with you.` : mySwap ? "Your swap request is in progress." : "Swap beds with a student in a room of the same type."}
+          tag={incomingSwap ? "Reply needed" : mySwap ? "In progress" : undefined}
+          tone={incomingSwap ? "warning" : "muted"}
+          disabled={!secured || status === "checked_out"}
+        />
+        <ActionRow
+          href="/student/renew"
+          icon={CalendarCheck}
+          title="Keep my room next year"
+          body={renewal?.status === "approved" ? "Your bed is set aside for next year." : renewal?.status === "pending" ? "The hall office is reviewing your request." : renewalOpen ? `For ${state.settings.renewal.nextYear}. Ask before ${fmtDate(state.settings.renewal.closesAt)}.` : "Renewal isn't open right now."}
+          tag={renewal?.status === "approved" ? "Approved" : renewal?.status === "pending" ? "Pending" : renewalOpen ? "Open now" : undefined}
+          tone={renewal?.status === "approved" ? "success" : renewalOpen && !renewal ? "warning" : "muted"}
+          disabled={!secured || status === "checked_out"}
+        />
       </Card>
     </div>
   );
-}
-
-function ActionRow({ href, icon: Icon, title, body, tag, tone, disabled }: { href: string; icon: typeof Wrench; title: string; body: string; tag?: string; tone: "success" | "warning" | "muted"; disabled?: boolean }) {
-  const tagCls = { success: "bg-success-soft text-success", warning: "bg-warning-soft text-warning", muted: "bg-neutral-soft text-text-secondary" }[tone];
-  const inner = (
-    <>
-      <span className={cx("grid size-10 shrink-0 place-items-center rounded-xl", disabled ? "bg-background text-text-muted" : "bg-primary-soft text-primary")}><Icon className="size-5" aria-hidden /></span>
-      <span className="min-w-0 flex-1">
-        <span className="flex items-center gap-2 font-medium">{title}{tag && <span className={cx("rounded-full px-2 py-0.5 text-[11px] font-medium", tagCls)}>{tag}</span>}</span>
-        <span className="block text-xs text-text-secondary">{body}</span>
-      </span>
-      {!disabled && <ChevronRight className="size-5 text-text-muted" aria-hidden />}
-    </>
-  );
-  return disabled ? <div className="flex items-center gap-3 p-4">{inner}</div> : <Link href={href} className="flex items-center gap-3 p-4 transition-colors hover:bg-background/60">{inner}</Link>;
 }

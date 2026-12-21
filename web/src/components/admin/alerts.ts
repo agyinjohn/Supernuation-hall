@@ -1,7 +1,9 @@
 "use client";
 
 import { useMemo } from "react";
-import { AlertTriangle, Clock, Hourglass, Wrench, XCircle, type LucideIcon } from "lucide-react";
+import { AlertTriangle, ArrowLeftRight, Clock, Hourglass, MessageSquareWarning, Wrench, XCircle, type LucideIcon } from "lucide-react";
+import { can } from "@/lib/roles";
+import type { Module } from "@/lib/types";
 import { useStore } from "@/lib/store";
 import { acceptedMembers, hasPaid, isOpenJob, roomStatus, windowState } from "@/lib/derive";
 import { fmtDuration } from "@/lib/format";
@@ -16,7 +18,7 @@ export interface Alert {
 
 /** ED-06 alerts, computed from live state. */
 export function useAlerts(): Alert[] {
-  const { state, ix, now } = useStore();
+  const { state, ix, now, staff } = useStore();
   return useMemo(() => {
     const out: Alert[] = [];
     const unpaid = state.groups
@@ -39,6 +41,12 @@ export function useAlerts(): Alert[] {
     if (stale) out.push({ id: "stale", tone: "warning", icon: Wrench, text: `${stale} maintenance request${stale > 1 ? "s" : ""} open longer than 7 days`, href: "/admin/maintenance?status=overdue" });
     const over = state.groups.filter((g) => g.roomId && acceptedMembers(g).length > g.type).length;
     if (over) out.push({ id: "over", tone: "danger", icon: AlertTriangle, text: `${over} rooms over capacity`, href: "/admin/allocations" });
-    return out;
-  }, [state, ix, now]);
+    const swaps = state.swaps.filter((x) => x.status === "awaiting_approval").length;
+    if (swaps) out.push({ id: "swaps", tone: "warning", icon: ArrowLeftRight, text: `${swaps} room swap${swaps > 1 ? "s" : ""} waiting for approval`, href: "/admin/swaps" });
+    const fresh = state.complaints.filter((c) => c.status === "received").length;
+    if (fresh) out.push({ id: "complaints", tone: "warning", icon: MessageSquareWarning, text: `${fresh} new complaint${fresh > 1 ? "s" : ""} not yet picked up`, href: "/admin/complaints" });
+    // Only show alerts for pages this staff member can open.
+    const MODULE_OF: Record<string, Module> = { deadline: "allocations", window: "window", failed: "payments", maint: "rooms", stale: "maintenance", over: "allocations", swaps: "swaps", complaints: "complaints" };
+    return out.filter((a) => !staff || can(staff.permissions, MODULE_OF[a.id] ?? "dashboard"));
+  }, [state, ix, now, staff]);
 }

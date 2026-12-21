@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { ArrowRight, Bell, CalendarClock, Clock, DoorOpen, Mail, QrCode, ShieldAlert, ShieldCheck, Users, Wrench } from "lucide-react";
+import { ArrowLeftRight, ArrowRight, Bell, ListOrdered, CalendarClock, Clock, DoorOpen, Mail, QrCode, ShieldAlert, ShieldCheck, Users, Wrench } from "lucide-react";
 import { audienceStudentIds } from "@/lib/derive";
 import { PhaseTracker } from "@/components/student/phase-tracker";
 import { useMe } from "@/components/student/use-me";
@@ -21,7 +21,13 @@ export default function StudentHome() {
   const toConfirm = state.jobs.find((j) => j.reporterStudentId === me.id && j.status === "fixed");
   const notices = state.notices.filter((n) => !n.scheduledFor && (n.audience.kind === "hall" || audienceStudentIds(state, n.audience).includes(me.id)));
 
+  const incomingSwap = state.swaps.find((x) => x.toId === me.id && x.status === "awaiting_student");
+  const waitEntry = state.waitlist.find((e) => e.studentId === me.id && e.status === "waiting");
+  const waitPos = waitEntry ? state.waitlist.filter((e) => e.status === "waiting" && e.joinedAt <= waitEntry.joinedAt).length : 0;
+
   const next = (() => {
+    if (incomingSwap)
+      return { tone: "warning", icon: ArrowLeftRight, title: `${ix.studentById.get(incomingSwap.fromId)?.name} wants to swap rooms`, body: `They're in room ${incomingSwap.fromRoomId} and asked to swap with your bed in ${incomingSwap.toRoomId}. Accept or decline.`, cta: "Review request", href: "/student/swap" };
     if (toConfirm)
       return { tone: "warning", icon: Wrench, title: "Is your repair done?", body: `The technician marked "${toConfirm.title}" as fixed. Confirm it, or tell us it's still a problem.`, cta: "Check repair", href: "/student/requests" };
     if (status === "checked_out")
@@ -38,8 +44,10 @@ export default function StudentHome() {
       return { tone: "warning", icon: ShieldAlert, title: "Pay to secure your bed", body: `Your group chose room ${group?.roomId}, but your bed is not secured until you pay ${ghs(fee)}. Unpaid beds are released at the deadline.`, cta: `Pay ${ghs(fee)}`, href: "/student/pay" };
     if (ws === "scheduled")
       return { tone: "info", icon: CalendarClock, title: "Pairing opens soon", body: `You can form a group from ${fmtDateTime(state.window.opensAt)}.`, cta: "See room types", href: "/student/group" };
+    if (!group && waitEntry)
+      return { tone: "info", icon: ListOrdered, title: `You're number ${waitPos} on the waitlist`, body: `When the pairing window closes on ${fmtDateTime(state.window.closesAt)}, we place waitlisted students in free beds, in order.`, cta: "View waitlist", href: "/student/waitlist" };
     if (ws === "closed")
-      return { tone: "neutral", icon: CalendarClock, title: "Pairing has closed", body: "Contact the hall office if you still need a room. A waitlist is coming in a later release.", cta: "Profile", href: "/student/profile" };
+      return { tone: "neutral", icon: CalendarClock, title: "Pairing has closed", body: "Join the waitlist and we'll place you in a leftover bed if one is free.", cta: "Join the waitlist", href: "/student/waitlist" };
     if (group && full && m.isLeader)
       return { tone: "info", icon: Users, title: "Your group is full", body: "Choose a room for your group. You'll hold it for 10 minutes while you confirm.", cta: "Choose a room", href: "/student/rooms" };
     if (group && full)

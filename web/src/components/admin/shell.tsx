@@ -4,6 +4,11 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
+  ArrowLeftRight,
+  CalendarCheck,
+  ContactRound,
+  ListOrdered,
+  MessageSquareWarning,
   Banknote,
   BedDouble,
   Bell,
@@ -65,6 +70,9 @@ const NAV: { group: string; items: NavItem[] }[] = [
     items: [
       { href: "/admin/window", label: "Pairing window", icon: CalendarClock, module: "window" },
       { href: "/admin/allocations", label: "Allocations", icon: Shuffle, module: "allocations" },
+      { href: "/admin/waitlist", label: "Waitlist", icon: ListOrdered, module: "waitlist" },
+      { href: "/admin/swaps", label: "Swaps", icon: ArrowLeftRight, module: "swaps" },
+      { href: "/admin/renewals", label: "Renewals", icon: CalendarCheck, module: "renewals" },
     ],
   },
   { group: "Finance", items: [{ href: "/admin/payments", label: "Payments", icon: Banknote, module: "payments" }] },
@@ -73,6 +81,8 @@ const NAV: { group: string; items: NavItem[] }[] = [
     items: [
       { href: "/admin/checkin", label: "Check-in & out", icon: DoorOpen, module: "checkin" },
       { href: "/admin/maintenance", label: "Maintenance", icon: Wrench, module: "maintenance" },
+      { href: "/admin/visitors", label: "Visitors", icon: ContactRound, module: "visitors" },
+      { href: "/admin/complaints", label: "Complaints", icon: MessageSquareWarning, module: "complaints" },
       { href: "/admin/notices", label: "Notices", icon: Megaphone, module: "notices" },
       { href: "/admin/history", label: "Resident history", icon: History, module: "history" },
     ],

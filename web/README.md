@@ -1,6 +1,6 @@
 # Superannuation Hall: Room Allocation UI
 
-Next.js front end for the hall room allocation system. It covers Release 1 from the requirements (room inventory, the pairing window, student groups, room selection with a 10-minute hold, payment and securing, staff roles, the core dashboard) and Release 2 operations (check-in and check-out, the QR allocation letter, maintenance, notices and resident history). Release 3 (waitlist, swaps, renewal, visitors, complaints) is not built yet.
+Next.js front end for the hall room allocation system. It covers Release 1 from the requirements (room inventory, the pairing window, student groups, room selection with a 10-minute hold, payment and securing, staff roles, the core dashboard) Release 2 operations (check-in and check-out, the QR allocation letter, maintenance, notices and resident history) and Release 3 extras (waitlist and matching, leftover-bed allocation, swaps, renewal, visitors and complaints).
 
 The app runs on **demo data stored in the browser** (localStorage). There is no backend yet. Every screen reads from and writes to one store (`src/lib/store.tsx`), so connecting the Spring Boot API means replacing that store's action bodies with API calls.
 
@@ -18,10 +18,11 @@ npm run dev        # http://localhost:3000
   - Kofi has an invitation.
   - Yaw leads a 2 in 1 group.
   - Ama is grouped but hasn't paid.
-  - Abena is secured but hasn't accepted the hall rules, so her allocation letter is locked.
-  - Efua (10900006) is checked in and has a repair waiting for her to confirm.
+  - Abena is secured but hasn't accepted the hall rules, so her allocation letter is locked. Another student has asked to swap rooms with her.
+  - Efua (10900006) is checked in, has a repair waiting for her to confirm, a visitor expected, a complaint with a staff reply, and can renew her room.
+  - Nana (10900007) has no group and is on the waitlist.
   - Kwame registers for the first time.
-- **Reset demo data:** in the staff user menu or the student profile. Demo data is stored under `superannuation-hall-demo-v2`; the old v1 data is ignored.
+- **Reset demo data:** in the staff user menu or the student profile. Demo data is stored under `superannuation-hall-demo-v3`; older demo data is ignored.
 
 Open the student portal and the admin in two tabs; changes show up in both.
 
@@ -54,6 +55,17 @@ Open the student portal and the admin in two tabs; changes show up in both.
 | Maintenance: job queue, priority and target times, assignment, status, parts, recurring jobs, technician view | `/admin/maintenance` | MT-01 to MT-09 |
 | Notices: hall, block, room or group audience, SMS/email/in-app, schedule, delivery counts | `/admin/notices` | VA-10 |
 | Resident history: residents by year, room history, student stays | `/admin/history` | RH-01 to RH-05 |
+| Waitlist: queue, matching answers, preview and run leftover-bed allocation | `/admin/waitlist` | VA-01, VA-02, TR-09 |
+| Swaps: requests, rule checks, approve or reject | `/admin/swaps` | VA-03 |
+| Renewals: window and eligible levels, checks, bulk approve | `/admin/renewals` | VA-13 |
+| Visitors: in the hall, expected, walk-ins, sign in and out, log | `/admin/visitors` | VA-11 |
+| Complaints: queue, anonymous reports, assign, reply, resolve | `/admin/complaints` | VA-12 |
+| Student help: repairs, visitors, complaints, notices | `/student/help` | |
+| Join the waitlist with room types and a matching profile | `/student/waitlist` | VA-01 |
+| Ask for, accept or decline a room swap | `/student/swap` | VA-03 |
+| Keep my room next year | `/student/renew` | VA-13 |
+| Register visitors with a pass code | `/student/visitors` | VA-11 |
+| Send a complaint, anonymously if needed, and follow replies | `/student/complaints` | VA-12 |
 
 ## Status words
 
@@ -72,6 +84,11 @@ These labels are used on every screen (UI/UX guide §11):
 - All times are shown in Ghana time (GMT).
 - Damage found at check-out creates a maintenance job automatically. Charging the student for it is not built.
 - A room reported as unsafe to use is taken out of allocation only while it is empty.
+- Leftover allocation is first come, first served from the waitlist. Each student gets the highest-ranked room type with a free bed for their gender; part-filled rooms are filled first, then matching answers decide. The demo runs it from a button; the API should also run it when the window closes (TR-09).
+- Swaps are only between rooms of the same type, so no fee changes hands.
+- Renewal needs a paid bed this year, an allowed level and no damage or conduct notes. The demo opens renewal now so it can be tried; the hall sets the real dates.
+- Anonymous complaints still record the student so they can follow replies. The API must never return the student to staff.
+- The student portal's fifth tab is now Help, as the UI guide recommends. Profile opens from the avatar and from Help.
 - Exports are CSV, which opens in Excel. PDF export is planned with the API.
 
 ## Code map
