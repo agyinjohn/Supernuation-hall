@@ -7,6 +7,7 @@ import { Button, Card } from "@/components/ui/primitives";
 import { PaymentStatusBadge, StudentStatusBadge } from "@/components/ui/status";
 import { CHANNEL_LABEL, fmtDate, fmtDateTime, ghs } from "@/lib/format";
 import { staysFor } from "@/lib/derive";
+import { StudentTitle } from "@/components/student/page-title";
 
 export default function Profile() {
   const { me, status, payments, actions, state, ix } = useMe();
@@ -14,11 +15,12 @@ export default function Profile() {
   const router = useRouter();
   return (
     <div className="space-y-4">
+      <StudentTitle title="Profile" back={{ href: "/student", label: "Home" }} />
       <Card className="p-5 text-center">
         <span className="mx-auto grid size-16 place-items-center rounded-full bg-primary-soft text-xl font-semibold text-primary">
           {me.name.split(" ").map((p) => p[0]).slice(0, 2).join("")}
         </span>
-        <h1 className="mt-3 text-lg font-semibold">{me.name}</h1>
+        <p className="mt-3 text-lg font-semibold">{me.name}</p>
         <p className="text-sm text-text-secondary">{me.id}</p>
         <div className="mt-2"><StudentStatusBadge status={status} /></div>
       </Card>

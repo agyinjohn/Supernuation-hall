@@ -3,13 +3,14 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
-import { ArrowLeft, BedDouble, ChevronRight, Hourglass, Info, Lock } from "lucide-react";
+import { BedDouble, ChevronRight, Hourglass, Info, Lock } from "lucide-react";
 import { useMe } from "@/components/student/use-me";
 import { useRun } from "@/components/ui/overlays";
 import { Button, Card, Segmented, cx } from "@/components/ui/primitives";
 import { RoomStatusBadge } from "@/components/ui/status";
 import { roomBlockReason, roomStatus } from "@/lib/derive";
 import { fmtDuration, ghs, roomTypeLabel, splitDuration } from "@/lib/format";
+import { StudentTitle } from "@/components/student/page-title";
 
 export default function ChooseRoom() {
   const m = useMe();
@@ -39,12 +40,8 @@ export default function ChooseRoom() {
   return hold ? <ReviewHold /> : <RoomList />;
 }
 
-function BackLink() {
-  return (
-    <Link href="/student/group" className="-ml-1 inline-flex items-center gap-1 rounded-md px-1 py-0.5 text-sm text-text-secondary hover:text-text">
-      <ArrowLeft className="size-4" aria-hidden /> My group
-    </Link>
-  );
+function BackLink({ title = "Choose a room", sub }: { title?: string; sub?: string }) {
+  return <StudentTitle title={title} sub={sub} back={{ href: "/student/group", label: "My group" }} />;
 }
 
 function RoomList() {
@@ -66,11 +63,8 @@ function RoomList() {
 
   return (
     <div className="space-y-4">
-      <BackLink />
-      <div>
-        <h1 className="text-[22px] font-semibold tracking-tight">Choose a room</h1>
-        <p className="mt-1 text-sm text-text-secondary">{roomTypeLabel(group!.type)} rooms for your group. Picking a room holds it for {state.settings.holdMinutes} minutes while you confirm.</p>
-      </div>
+      <BackLink sub={`${roomTypeLabel(group!.type)} rooms for your group`} />
+      <p className="text-sm text-text-secondary">Picking a room holds it for {state.settings.holdMinutes} minutes while you confirm.</p>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <Segmented label="Block" value={block} onChange={setBlock} options={blocks.map((b) => ({ value: b.id, label: b.name }))} />
         <Segmented label="Show" value={onlyFree} onChange={setOnlyFree} options={[{ value: "free", label: "Available" }, { value: "all", label: "All" }]} />
@@ -119,7 +113,7 @@ function ReviewHold() {
 
   return (
     <div className="space-y-4">
-      <BackLink />
+      <BackLink title="Confirm your room" />
       <div className={cx("flex items-center gap-3 rounded-xl px-4 py-3", urgent ? "bg-danger-soft text-danger" : "bg-warning-soft text-warning")} role="timer" aria-live="off">
         <Hourglass className="size-5 shrink-0" aria-hidden />
         <div className="flex-1">

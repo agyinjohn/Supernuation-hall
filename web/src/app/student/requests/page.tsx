@@ -1,8 +1,7 @@
 "use client";
 
-import Link from "next/link";
 import { useState } from "react";
-import { ArrowLeft, Brush, CheckCircle2, Droplets, Hammer, Lock, Plus, Sofa, Wrench, Zap, type LucideIcon } from "lucide-react";
+import { Brush, CheckCircle2, Droplets, Hammer, Lock, Plus, Sofa, Wrench, Zap, type LucideIcon } from "lucide-react";
 import { PhotoPicker } from "@/components/admin/condition";
 import { CATEGORY_LABEL, JobStatusBadge } from "@/components/maintenance";
 import { useMe } from "@/components/student/use-me";
@@ -10,6 +9,7 @@ import { useRun } from "@/components/ui/overlays";
 import { Button, Card, Checkbox, Field, Input, Textarea, cx } from "@/components/ui/primitives";
 import { fmtDateTime, timeAgo } from "@/lib/format";
 import type { JobCategory, JobStatus, MaintenanceJob } from "@/lib/types";
+import { StudentTitle } from "@/components/student/page-title";
 
 const CATS: { value: JobCategory; icon: LucideIcon; hint: string }[] = [
   { value: "plumbing", icon: Droplets, hint: "Taps, toilets, leaks" },
@@ -35,16 +35,12 @@ export default function RequestsPage() {
 
   return (
     <div className="space-y-5">
-      <Link href="/student/help" className="-ml-1 inline-flex items-center gap-1 rounded-md px-1 py-0.5 text-sm text-text-secondary hover:text-text">
-        <ArrowLeft className="size-4" aria-hidden /> Help
-      </Link>
-      <div className="flex items-end justify-between gap-3">
-        <div>
-          <h1 className="text-[22px] font-semibold tracking-tight">Repairs</h1>
-          <p className="mt-0.5 text-sm text-text-secondary">{group?.roomId ? `Room ${group.roomId}` : "Report problems in your room"}</p>
+      <StudentTitle title="Repairs" sub={group?.roomId ? `Room ${group.roomId}` : "Report problems in your room"} back={{ href: "/student/help", label: "Help" }} />
+      {canReport && !reporting && (
+        <div className="flex justify-end">
+          <Button icon={<Plus className="size-4" aria-hidden />} onClick={() => setReporting(true)}>Report a problem</Button>
         </div>
-        {canReport && !reporting && <Button icon={<Plus className="size-4" aria-hidden />} onClick={() => setReporting(true)}>Report a problem</Button>}
-      </div>
+      )}
 
       {!canReport ? (
         <Card className="px-6 py-8 text-center">

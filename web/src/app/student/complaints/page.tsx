@@ -1,8 +1,7 @@
 "use client";
 
-import Link from "next/link";
 import { useState } from "react";
-import { ArrowLeft, ChevronDown, EyeOff, MessageSquareWarning, Plus, Send } from "lucide-react";
+import { ChevronDown, EyeOff, MessageSquareWarning, Plus, Send } from "lucide-react";
 import { COMPLAINT_CATEGORY, COMPLAINT_PLACES, COMPLAINT_STATUS, StatusBadge } from "@/components/extras";
 import { useMe } from "@/components/student/use-me";
 import { useRun } from "@/components/ui/overlays";
@@ -10,6 +9,7 @@ import { Button, Card, Checkbox, Field, Input, Textarea, cx } from "@/components
 import { Badge } from "@/components/ui/status";
 import { fmtDateTime, timeAgo } from "@/lib/format";
 import type { Complaint, ComplaintCategory } from "@/lib/types";
+import { StudentTitle } from "@/components/student/page-title";
 
 export default function ComplaintsPage() {
   const { me, state } = useMe();
@@ -18,16 +18,12 @@ export default function ComplaintsPage() {
 
   return (
     <div className="space-y-5">
-      <Link href="/student/help" className="-ml-1 inline-flex items-center gap-1 rounded-md px-1 py-0.5 text-sm text-text-secondary hover:text-text">
-        <ArrowLeft className="size-4" aria-hidden /> Help
-      </Link>
-      <div className="flex items-end justify-between gap-3">
-        <div>
-          <h1 className="text-[22px] font-semibold tracking-tight">Complaints</h1>
-          <p className="mt-0.5 text-sm text-text-secondary">Tell hall management about a problem. You can stay anonymous.</p>
+      <StudentTitle title="Complaints" sub="Tell hall management. You can stay anonymous." back={{ href: "/student/help", label: "Help" }} />
+      {!writing && (
+        <div className="flex justify-end">
+          <Button icon={<Plus className="size-4" aria-hidden />} onClick={() => setWriting(true)}>New complaint</Button>
         </div>
-        {!writing && <Button icon={<Plus className="size-4" aria-hidden />} onClick={() => setWriting(true)}>New</Button>}
-      </div>
+      )}
 
       {writing && <ComplaintForm onDone={() => setWriting(false)} />}
 

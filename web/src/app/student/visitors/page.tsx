@@ -1,14 +1,14 @@
 "use client";
 
-import Link from "next/link";
 import { useState } from "react";
-import { ArrowLeft, ContactRound, Lock, Plus } from "lucide-react";
+import { ContactRound, Lock, Plus } from "lucide-react";
 import { StatusBadge, VISITOR_STATUS } from "@/components/extras";
 import { useMe } from "@/components/student/use-me";
 import { useRun } from "@/components/ui/overlays";
 import { Button, Card, Field, Input, cx } from "@/components/ui/primitives";
 import { fmtDateTime, fromLocalInput, toLocalInput } from "@/lib/format";
 import type { Visitor } from "@/lib/types";
+import { StudentTitle } from "@/components/student/page-title";
 
 const PURPOSES = ["Family visit", "Friend visit", "Study session", "Dropping off items"];
 
@@ -22,16 +22,12 @@ export default function VisitorsPage() {
 
   return (
     <div className="space-y-5">
-      <Link href="/student/help" className="-ml-1 inline-flex items-center gap-1 rounded-md px-1 py-0.5 text-sm text-text-secondary hover:text-text">
-        <ArrowLeft className="size-4" aria-hidden /> Help
-      </Link>
-      <div className="flex items-end justify-between gap-3">
-        <div>
-          <h1 className="text-[22px] font-semibold tracking-tight">Visitors</h1>
-          <p className="mt-0.5 text-sm text-text-secondary">Register visitors so the porters&apos; desk expects them.</p>
+      <StudentTitle title="Visitors" sub="So the porters' desk expects them" back={{ href: "/student/help", label: "Help" }} />
+      {inHall && !adding && (
+        <div className="flex justify-end">
+          <Button icon={<Plus className="size-4" aria-hidden />} onClick={() => setAdding(true)}>Register a visitor</Button>
         </div>
-        {inHall && !adding && <Button icon={<Plus className="size-4" aria-hidden />} onClick={() => setAdding(true)}>Register</Button>}
-      </div>
+      )}
 
       {!inHall ? (
         <Card className="px-6 py-8 text-center">

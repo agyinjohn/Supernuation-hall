@@ -9,6 +9,7 @@ import { Button, Card, cx } from "@/components/ui/primitives";
 import { Badge } from "@/components/ui/status";
 import { isOpenSwap, renewalState } from "@/lib/derive";
 import { fmtDate, ghs, roomTypeLabel } from "@/lib/format";
+import { StudentTitle } from "@/components/student/page-title";
 
 export default function MyRoom() {
   const { group, room, status, state, ix, me, fee, now } = useMe();
@@ -22,7 +23,7 @@ export default function MyRoom() {
   if (!group?.roomId || !room)
     return (
       <div className="space-y-5">
-        <h1 className="text-[22px] font-semibold tracking-tight">My room</h1>
+        <StudentTitle title="My room" />
         <Card className="px-6 py-8 text-center">
           <span className="mx-auto grid size-12 place-items-center rounded-full bg-neutral-soft text-text-secondary"><BedDouble className="size-6" aria-hidden /></span>
           <p className="mt-4 font-semibold">No room yet</p>
@@ -47,12 +48,7 @@ export default function MyRoom() {
 
   return (
     <div className="space-y-5">
-      <div className="flex items-end justify-between gap-3">
-        <div>
-          <h1 className="text-[22px] font-semibold tracking-tight">My room</h1>
-          <p className="mt-0.5 text-sm text-text-secondary">Academic year {state.settings.academicYear}</p>
-        </div>
-      </div>
+      <StudentTitle title="My room" sub={`Academic year ${state.settings.academicYear}`} />
 
       <Card className="overflow-hidden">
         <div className={cx("px-5 pb-6 pt-5", secured ? "bg-primary text-white" : "bg-surface")}>

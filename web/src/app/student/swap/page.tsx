@@ -1,8 +1,7 @@
 "use client";
 
-import Link from "next/link";
 import { useState } from "react";
-import { ArrowLeft, ArrowLeftRight, Check, Lock } from "lucide-react";
+import { ArrowLeftRight, Check, Lock } from "lucide-react";
 import { SWAP_STATUS, StatusBadge } from "@/components/extras";
 import { useMe } from "@/components/student/use-me";
 import { useRun } from "@/components/ui/overlays";
@@ -10,6 +9,7 @@ import { Button, Card, Field, Input, Textarea, cx } from "@/components/ui/primit
 import { hasPaid, isOpenSwap } from "@/lib/derive";
 import { fmtDateTime, roomTypeLabel, timeAgo } from "@/lib/format";
 import type { SwapRequest } from "@/lib/types";
+import { StudentTitle } from "@/components/student/page-title";
 
 export default function SwapPage() {
   const { me, group, state, status } = useMe();
@@ -21,13 +21,8 @@ export default function SwapPage() {
 
   return (
     <div className="space-y-5">
-      <Link href="/student/room" className="-ml-1 inline-flex items-center gap-1 rounded-md px-1 py-0.5 text-sm text-text-secondary hover:text-text">
-        <ArrowLeft className="size-4" aria-hidden /> My room
-      </Link>
-      <div>
-        <h1 className="text-[22px] font-semibold tracking-tight">Swap rooms</h1>
-        <p className="mt-0.5 text-sm text-text-secondary">Swap beds with a student in another room of the same type. Both of you must agree, then the hall office approves.</p>
-      </div>
+      <StudentTitle title="Swap rooms" sub="Change beds with another resident" back={{ href: "/student/room", label: "My room" }} />
+      <p className="text-sm text-text-secondary">Swap beds with a student in another room of the same type. Both of you must agree, then the hall office approves.</p>
 
       {!secured ? (
         <Card className="px-6 py-8 text-center">

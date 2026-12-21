@@ -2,13 +2,14 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { ArrowLeft, Check, ListOrdered, Shuffle, Sparkles } from "lucide-react";
+import { Check, ListOrdered, Shuffle, Sparkles } from "lucide-react";
 import { useMe } from "@/components/student/use-me";
 import { useRun } from "@/components/ui/overlays";
 import { Button, Card, cx } from "@/components/ui/primitives";
 import { PROFILE_LABEL, typesLabel } from "@/lib/derive";
 import { fmtDateTime, ghs, roomTypeLabel } from "@/lib/format";
 import type { MatchMode, MatchProfile, RoomType } from "@/lib/types";
+import { StudentTitle } from "@/components/student/page-title";
 
 export default function WaitlistPage() {
   const { me, group, state, actions } = useMe();
@@ -19,13 +20,8 @@ export default function WaitlistPage() {
 
   return (
     <div className="space-y-5">
-      <Link href="/student/group" className="-ml-1 inline-flex items-center gap-1 rounded-md px-1 py-0.5 text-sm text-text-secondary hover:text-text">
-        <ArrowLeft className="size-4" aria-hidden /> My group
-      </Link>
-      <div>
-        <h1 className="text-[22px] font-semibold tracking-tight">Waitlist</h1>
-        <p className="mt-0.5 text-sm text-text-secondary">For students without a full group. Leftover beds are given out first come, first served when the pairing window closes.</p>
-      </div>
+      <StudentTitle title="Waitlist" sub="If you don't have a full group" back={{ href: "/student/group", label: "My group" }} />
+      <p className="text-sm text-text-secondary">For students without a full group. Leftover beds are given out first come, first served when the pairing window closes.</p>
 
       {entry?.status === "allocated" ? (
         <Card className="overflow-hidden">

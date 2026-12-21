@@ -1,13 +1,13 @@
 "use client";
 
-import Link from "next/link";
-import { ArrowLeft, CalendarCheck, CheckCircle2, Clock, Lock, XCircle } from "lucide-react";
+import { CalendarCheck, CheckCircle2, Clock, Lock, XCircle } from "lucide-react";
 import { RENEWAL_STATUS, StatusBadge } from "@/components/extras";
 import { useMe } from "@/components/student/use-me";
 import { useRun } from "@/components/ui/overlays";
 import { Button, Card, cx } from "@/components/ui/primitives";
 import { renewalChecks, renewalState } from "@/lib/derive";
 import { fmtDate, fmtDateTime, roomTypeLabel } from "@/lib/format";
+import { StudentTitle } from "@/components/student/page-title";
 
 export default function RenewPage() {
   const { me, group, room, state, ix, status, actions, now } = useMe();
@@ -21,13 +21,8 @@ export default function RenewPage() {
 
   return (
     <div className="space-y-5">
-      <Link href="/student/room" className="-ml-1 inline-flex items-center gap-1 rounded-md px-1 py-0.5 text-sm text-text-secondary hover:text-text">
-        <ArrowLeft className="size-4" aria-hidden /> My room
-      </Link>
-      <div>
-        <h1 className="text-[22px] font-semibold tracking-tight">Keep your room for {r.nextYear}</h1>
-        <p className="mt-0.5 text-sm text-text-secondary">Continuing students can ask to keep their bed before the next pairing window opens.</p>
-      </div>
+      <StudentTitle title="Keep your room" sub={`For ${r.nextYear}`} back={{ href: "/student/room", label: "My room" }} />
+      <p className="text-sm text-text-secondary">Continuing students can ask to keep their bed before the next pairing window opens.</p>
 
       {!secured ? (
         <Card className="px-6 py-8 text-center">

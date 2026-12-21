@@ -21,6 +21,7 @@ import { Button, Card, Checkbox, cx } from "@/components/ui/primitives";
 import { PaymentStatusBadge } from "@/components/ui/status";
 import { CHANNEL_LABEL, fmtDateTime, fmtDuration, ghs, roomTypeLabel } from "@/lib/format";
 import type { PaymentChannel } from "@/lib/types";
+import { StudentTitle } from "@/components/student/page-title";
 
 const CHANNEL_ICON: Record<PaymentChannel, LucideIcon> = { momo: Smartphone, card: CreditCard, bank: Landmark, manual: ReceiptText };
 
@@ -190,13 +191,8 @@ export default function PayPage() {
   );
 }
 
-function Title({ children, sub }: { children: React.ReactNode; sub?: string }) {
-  return (
-    <div>
-      <h1 className="text-[22px] font-semibold tracking-tight">{children}</h1>
-      {sub && <p className="mt-0.5 text-sm text-text-secondary">{sub}</p>}
-    </div>
-  );
+function Title({ children, sub }: { children: string; sub?: string }) {
+  return <StudentTitle title={children} sub={sub} />;
 }
 
 function Row({ label, children, className }: { label: string; children: React.ReactNode; className?: string }) {

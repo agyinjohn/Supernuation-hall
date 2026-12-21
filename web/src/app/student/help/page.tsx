@@ -7,6 +7,7 @@ import { useMe } from "@/components/student/use-me";
 import { Card } from "@/components/ui/primitives";
 import { audienceStudentIds } from "@/lib/derive";
 import { fmtTime, timeAgo } from "@/lib/format";
+import { StudentTitle } from "@/components/student/page-title";
 
 export default function HelpPage() {
   const { me, group, state, status, now } = useMe();
@@ -21,10 +22,7 @@ export default function HelpPage() {
 
   return (
     <div className="space-y-5">
-      <div>
-        <h1 className="text-[22px] font-semibold tracking-tight">Help</h1>
-        <p className="mt-0.5 text-sm text-text-secondary">Repairs, visitors and complaints, and the latest from the hall.</p>
-      </div>
+      <StudentTitle title="Help" sub="Repairs, visitors, complaints and notices" />
 
       <Card className="divide-y divide-border">
         <ActionRow

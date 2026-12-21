@@ -2,10 +2,11 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useEffect, type ReactNode } from "react";
-import { BedDouble, Home, LifeBuoy, Users, Wallet } from "lucide-react";
+import { useEffect, useState, type ReactNode } from "react";
+import { ArrowLeft, BedDouble, Home, LifeBuoy, Users, Wallet } from "lucide-react";
 import { Crest } from "@/components/crest";
 import { initials } from "@/components/student/avatar";
+import { StudentTitleContext, type BarTitle } from "@/components/student/page-title";
 import { cx } from "@/components/ui/primitives";
 import { useStore } from "@/lib/store";
 
@@ -30,6 +31,7 @@ export function StudentShell({ children }: { children: ReactNode }) {
   const router = useRouter();
   const isLogin = pathname.startsWith("/student/login");
   const signedIn = !!state.studentSession;
+  const [bar, setBar] = useState<BarTitle | null>(null);
 
   useEffect(() => {
     if (!signedIn && !isLogin) router.replace("/student/login");
@@ -47,11 +49,28 @@ export function StudentShell({ children }: { children: ReactNode }) {
     <div className="min-h-dvh bg-background">
       <header className="sticky top-0 z-30 bg-primary text-white shadow-[0_1px_0_rgb(0_0_0/0.08)] print:hidden">
         <div className="mx-auto flex h-14 max-w-2xl items-center gap-2.5 px-4">
-          <Crest className="size-8" />
-          <div className="min-w-0 flex-1 leading-tight">
-            <p className="text-sm font-semibold">Superannuation Hall</p>
-            <p className="text-[11px] text-white/65">Room allocation · {state.settings.academicYear}</p>
-          </div>
+          {bar ? (
+            <div className="flex min-w-0 flex-1 items-center gap-1">
+              {bar.back && (
+                <Link href={bar.back.href} aria-label={`Back to ${bar.back.label}`} className="-ml-2 grid size-9 shrink-0 place-items-center rounded-full transition-colors hover:bg-white/12">
+                  <ArrowLeft className="size-5" aria-hidden />
+                </Link>
+              )}
+              <div className="min-w-0 leading-tight">
+                <h1 className="truncate text-[15px] font-semibold">{bar.title}</h1>
+                {bar.sub && <p className="truncate text-[11.5px] text-white/70">{bar.sub}</p>}
+              </div>
+            </div>
+          ) : (
+            // Hall name on pages without their own title (Home).
+            <div className="flex min-w-0 flex-1 items-center gap-2.5">
+              <Crest className="size-8" />
+              <div className="min-w-0 leading-tight">
+                <p className="text-sm font-semibold">Superannuation Hall</p>
+                <p className="text-[11px] text-white/65">Room allocation · {state.settings.academicYear}</p>
+              </div>
+            </div>
+          )}
           <Link
             href="/student/profile"
             aria-label="Your profile"
@@ -61,7 +80,9 @@ export function StudentShell({ children }: { children: ReactNode }) {
           </Link>
         </div>
       </header>
-      <main className="mx-auto max-w-2xl px-4 pb-28 pt-6">{children}</main>
+      <main className="mx-auto max-w-2xl px-4 pb-28 pt-6">
+        <StudentTitleContext.Provider value={setBar}>{children}</StudentTitleContext.Provider>
+      </main>
       <nav aria-label="Student" className="print:hidden fixed inset-x-0 bottom-0 z-30 border-t border-border bg-surface/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-md">
         <ul className="mx-auto grid max-w-2xl grid-cols-5 px-1">
           {TABS.map((t) => {

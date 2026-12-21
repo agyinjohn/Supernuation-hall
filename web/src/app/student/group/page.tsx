@@ -11,6 +11,7 @@ import { Badge, StudentStatusBadge } from "@/components/ui/status";
 import { studentStatus } from "@/lib/derive";
 import { ghs, roomTypeLabel } from "@/lib/format";
 import type { RoomType } from "@/lib/types";
+import { StudentTitle } from "@/components/student/page-title";
 
 export default function GroupPage() {
   const m = useMe();
@@ -47,10 +48,8 @@ function NoGroup() {
 
   return (
     <div className="space-y-5">
-      <div>
-        <h1 className="text-[22px] font-semibold tracking-tight">Form your room group</h1>
-        <p className="mt-1 text-sm text-text-secondary">Your group size must match the room type. Everyone in a group must be the same gender and on the eligible list.</p>
-      </div>
+      <StudentTitle title="Form your room group" sub="Start a group or join one" />
+      <p className="text-sm text-text-secondary">Your group size must match the room type. Everyone in a group must be the same gender and on the eligible list.</p>
       {closed && <p className="rounded-lg bg-neutral-soft px-3 py-2 text-sm text-text-secondary">The pairing window is {ws === "scheduled" ? "not open yet" : "closed"}, so you can&apos;t form or join a group right now.</p>}
 
       <WaitlistCard />
@@ -149,13 +148,8 @@ function MyGroup() {
 
   return (
     <div className="space-y-5">
-      <div className="flex items-start justify-between gap-3">
-        <div>
-          <h1 className="text-[22px] font-semibold tracking-tight">My group</h1>
-          <p className="mt-1 text-sm text-text-secondary">{g.code} · {roomTypeLabel(g.type)} · {ghs(state.settings.fees[g.type])} per bed</p>
-        </div>
-        {g.roomId && <Badge tone="info" icon={Check}>Room {g.roomId}</Badge>}
-      </div>
+      <StudentTitle title="My group" sub={`${g.code} · ${roomTypeLabel(g.type)} · ${ghs(state.settings.fees[g.type])} per bed`} />
+      {g.roomId && <Badge tone="info" icon={Check}>Room {g.roomId}</Badge>}
 
       <section aria-labelledby="members">
         <Card className="overflow-hidden">

@@ -2,13 +2,14 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { ArrowLeft, FileCheck2, Lock, Printer, ScrollText } from "lucide-react";
+import { FileCheck2, Lock, Printer, ScrollText } from "lucide-react";
 import { Crest } from "@/components/crest";
 import { QrCode } from "@/components/qr";
 import { useMe } from "@/components/student/use-me";
 import { Button, Card, Checkbox } from "@/components/ui/primitives";
 import { letterRef } from "@/lib/derive";
 import { fmtDate, fmtDateTime, ghs, roomTypeLabel } from "@/lib/format";
+import { StudentTitle } from "@/components/student/page-title";
 
 const RULES = [
   "Quiet hours are 10 pm to 6 am. Keep music and calls low at all times.",
@@ -46,11 +47,8 @@ export default function LetterPage() {
   if (!me.rulesAcceptedAt)
     return (
       <div className="space-y-5">
-        <Back />
-        <div>
-          <h1 className="text-[22px] font-semibold tracking-tight">Hall rules and roommate agreement</h1>
-          <p className="mt-1 text-sm text-text-secondary">Read and accept these to get your allocation letter. Your roommates accept the same agreement.</p>
-        </div>
+        <Back title="Hall rules" sub="Accept to get your allocation letter" />
+        <p className="text-sm text-text-secondary">Read and accept the hall rules and roommate agreement to get your allocation letter. Your roommates accept the same agreement.</p>
         <Card className="overflow-hidden">
           <section className="p-5">
             <h2 className="flex items-center gap-2 font-semibold"><ScrollText className="size-4 text-primary" aria-hidden /> Hall rules</h2>
@@ -79,8 +77,8 @@ export default function LetterPage() {
 
   return (
     <div className="space-y-5">
-      <div className="flex items-center justify-between print:hidden">
-        <Back />
+      <div className="flex items-center justify-end print:hidden">
+        <Back sub={state.settings.academicYear} />
         <Button variant="secondary" size="sm" icon={<Printer className="size-4" aria-hidden />} onClick={() => window.print()}>Print or save PDF</Button>
       </div>
 
@@ -132,10 +130,6 @@ export default function LetterPage() {
   );
 }
 
-function Back() {
-  return (
-    <Link href="/student/room" className="-ml-1 inline-flex items-center gap-1 rounded-md px-1 py-0.5 text-sm text-text-secondary hover:text-text">
-      <ArrowLeft className="size-4" aria-hidden /> My room
-    </Link>
-  );
+function Back({ title = "Allocation letter", sub }: { title?: string; sub?: string }) {
+  return <StudentTitle title={title} sub={sub} back={{ href: "/student/room", label: "My room" }} />;
 }
