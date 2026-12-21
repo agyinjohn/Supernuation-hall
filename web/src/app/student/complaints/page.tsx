@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import { ArrowLeft, ChevronDown, EyeOff, MessageSquareWarning, Plus, Send } from "lucide-react";
-import { COMPLAINT_CATEGORY, COMPLAINT_STATUS, StatusBadge } from "@/components/extras";
+import { COMPLAINT_CATEGORY, COMPLAINT_PLACES, COMPLAINT_STATUS, StatusBadge } from "@/components/extras";
 import { useMe } from "@/components/student/use-me";
 import { useRun } from "@/components/ui/overlays";
 import { Button, Card, Checkbox, Field, Input, Textarea, cx } from "@/components/ui/primitives";
@@ -59,7 +59,7 @@ function ComplaintCard({ c, defaultOpen }: { c: Complaint; defaultOpen: boolean 
         <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="flex w-full items-start justify-between gap-3 p-4 text-left">
           <span className="min-w-0">
             <span className="block font-medium">{c.subject}</span>
-            <span className="mt-0.5 block text-xs text-text-secondary">{c.code} · {COMPLAINT_CATEGORY[c.category].label} · updated {timeAgo(c.updatedAt, now)}</span>
+            <span className="mt-0.5 block text-xs text-text-secondary">{c.code} · {COMPLAINT_CATEGORY[c.category].label}{c.location ? ` · ${c.location}` : ""} · updated {timeAgo(c.updatedAt, now)}</span>
             <span className="mt-2 flex flex-wrap gap-1.5">
               <StatusBadge meta={COMPLAINT_STATUS[c.status]} />
               {c.anonymous && <Badge tone="neutral" icon={EyeOff}>Anonymous</Badge>}
@@ -96,6 +96,9 @@ function ComplaintForm({ onDone }: { onDone: () => void }) {
   const [subject, setSubject] = useState("");
   const [body, setBody] = useState("");
   const [anonymous, setAnonymous] = useState(false);
+  const [place, setPlace] = useState<string | null>(null);
+  const [placeDetail, setPlaceDetail] = useState("");
+  const location = [place, placeDetail.trim()].filter(Boolean).join(" · ");
 
   return (
     <Card className="overflow-hidden">
@@ -121,7 +124,27 @@ function ComplaintForm({ onDone }: { onDone: () => void }) {
           </div>
         </fieldset>
         <Field label="Subject">{(id) => <Input id={id} value={subject} onChange={(e) => setSubject(e.target.value)} maxLength={80} placeholder="e.g. Loud music after midnight" />}</Field>
-        <Field label="What happened?" hint="When and where, and how often. Don't include other students' names unless you need to.">
+        <fieldset>
+          <legend className="text-sm font-medium">Where did it happen? <span className="font-normal text-text-secondary">Optional</span></legend>
+          <p className="mb-2 mt-0.5 text-xs text-text-secondary">
+            {anonymous ? "Staff see this. To stay hard to identify, describe the place without your room number." : "Helps staff find the problem quickly."}
+          </p>
+          <div className="flex flex-wrap gap-2">
+            {COMPLAINT_PLACES.map((p) => (
+              <button
+                key={p}
+                type="button"
+                aria-pressed={place === p}
+                onClick={() => setPlace(place === p ? null : p)}
+                className={cx("rounded-full border px-3 py-1.5 text-sm transition-colors", place === p ? "border-primary bg-primary-soft font-medium text-primary" : "border-border hover:border-border-strong")}
+              >
+                {p}
+              </button>
+            ))}
+          </div>
+          <Input aria-label="More about where" className="mt-2" value={placeDetail} onChange={(e) => setPlaceDetail(e.target.value)} maxLength={80} placeholder="Floor, block or landmark, e.g. second floor by the stairs" />
+        </fieldset>
+        <Field label="What happened?" hint="When, and how often. Don't include other students' names unless you need to.">
           {(id) => <Textarea id={id} rows={4} value={body} onChange={(e) => setBody(e.target.value)} />}
         </Field>
         <div className="rounded-xl border border-border p-3.5">
@@ -134,7 +157,7 @@ function ComplaintForm({ onDone }: { onDone: () => void }) {
       </div>
       <div className="grid grid-cols-2 gap-2 border-t border-border bg-background/50 p-4">
         <Button variant="secondary" onClick={onDone}>Cancel</Button>
-        <Button disabled={!category} onClick={() => category && run(actions.submitComplaint({ category, subject, body, anonymous })) && onDone()}>Send</Button>
+        <Button disabled={!category} onClick={() => category && run(actions.submitComplaint({ category, subject, body, anonymous, location })) && onDone()}>Send</Button>
       </div>
     </Card>
   );

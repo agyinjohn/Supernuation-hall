@@ -426,6 +426,8 @@ export interface Complaint {
   subject: string;
   /** Left empty on anonymous reports, so the location can't identify the student. */
   blockId?: string;
+  /** Where it happened, in the student's own words, e.g. "Corridor · second floor". Optional. */
+  location?: string;
   status: ComplaintStatus;
   assigneeId?: string;
   createdAt: number;

@@ -87,7 +87,7 @@ These labels are used on every screen (UI/UX guide §11):
 - Leftover allocation is first come, first served from the waitlist. Each student gets the highest-ranked room type with a free bed for their gender; part-filled rooms are filled first, then matching answers decide. The demo runs it from a button; the API should also run it when the window closes (TR-09).
 - Swaps are only between rooms of the same type, so no fee changes hands.
 - Renewal needs a paid bed this year, an allowed level and no damage or conduct notes. The demo opens renewal now so it can be tried; the hall sets the real dates.
-- Anonymous complaints still record the student so they can follow replies. The API must never return the student to staff. The block is not recorded on anonymous complaints, since in a small block it could identify the student.
+- Anonymous complaints still record the student so they can follow replies. The API must never return the student to staff. The block is not recorded on anonymous complaints, since in a small block it could identify the student. Students can say where it happened (a place such as Bathrooms, plus optional detail). It is optional, and on anonymous complaints staff see only what the student wrote, never the block.
 - The student portal's fifth tab is now Help, as the UI guide recommends. Profile opens from the avatar and from Help.
 - Exports are CSV, which opens in Excel. PDF export is planned with the API.
 

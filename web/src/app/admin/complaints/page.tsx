@@ -3,7 +3,7 @@
 import { useMemo, useState } from "react";
 import { CheckCircle2, EyeOff, Inbox, MessageSquareText, Send, Timer, UserCheck } from "lucide-react";
 import { Kpi } from "@/components/admin/kpi";
-import { COMPLAINT_CATEGORY, COMPLAINT_STATUS, StatusBadge } from "@/components/extras";
+import { COMPLAINT_CATEGORY, COMPLAINT_STATUS, StatusBadge, complaintWhere } from "@/components/extras";
 import { Drawer, useRun } from "@/components/ui/overlays";
 import { Button, Card, Field, PageHeader, SearchInput, Select, Textarea, UnderlineTabs, cx } from "@/components/ui/primitives";
 import { Badge } from "@/components/ui/status";
@@ -52,7 +52,7 @@ export default function ComplaintsPage() {
       cell: (c) => (
         <span className="block max-w-[320px]">
           <span className="block truncate font-medium">{c.subject}</span>
-          <span className="text-xs text-text-secondary">{c.code} · {COMPLAINT_CATEGORY[c.category].label}{c.blockId && !c.anonymous ? ` · Block ${c.blockId}` : ""}</span>
+          <span className="text-xs text-text-secondary">{c.code} · {COMPLAINT_CATEGORY[c.category].label}{complaintWhere(c) ? ` · ${complaintWhere(c)}` : ""}</span>
         </span>
       ),
       csv: (c) => `${c.code} ${c.subject}`,
@@ -170,7 +170,7 @@ function ComplaintDrawer({ id, onClose }: { id: string | null; onClose: () => vo
           </div>
           <div>
             <dt className="text-xs text-text-secondary">Where</dt>
-            <dd className="font-medium">{c.anonymous ? <span className="font-normal text-text-secondary">Hidden to keep the student anonymous</span> : c.blockId ? `Block ${c.blockId}` : "Not given"}</dd>
+            <dd className="font-medium">{complaintWhere(c) || <span className="font-normal text-text-secondary">{c.anonymous ? "Not given. The student's block is hidden to keep them anonymous." : "Not given"}</span>}</dd>
           </div>
           <div className="col-span-2">
             <dt className="mb-1 text-xs text-text-secondary">Assigned to</dt>

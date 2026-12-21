@@ -50,6 +50,16 @@ export const COMPLAINT_CATEGORY: Record<ComplaintCategory, { label: string; hint
   other: { label: "Something else", hint: "Ideas and other concerns" },
 };
 
+/** Quick answers for "Where did it happen?" on the complaint form. */
+export const COMPLAINT_PLACES = ["My room", "Corridor", "Bathrooms", "Common room", "Stairs", "Gate or entrance", "Outside the building"];
+
+/** How staff see where a complaint happened. Anonymous reports never fall back to the student's block. */
+export function complaintWhere(c: { anonymous: boolean; blockId?: string; location?: string }) {
+  const block = !c.anonymous && c.blockId ? `Block ${c.blockId}` : "";
+  if (c.location) return block && !/block/i.test(c.location) ? `${c.location} · ${block}` : c.location;
+  return block || "";
+}
+
 export function StatusBadge({ meta }: { meta: Meta }) {
   return <Badge tone={meta.tone} icon={meta.icon}>{meta.label}</Badge>;
 }

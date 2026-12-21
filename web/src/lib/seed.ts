@@ -598,27 +598,27 @@ function seedRelease3(state: HallState, now: number, r: () => number) {
   const blockOf = (id: string) => roomOf(id)?.[0];
   const complaints: Complaint[] = [];
   let cseq = 1;
-  const addComplaint = (c: { studentId?: string; anonymous: boolean; category: ComplaintCategory; subject: string; body: string; status: Complaint["status"]; ageH: number; reply?: string; resolution?: string; assigneeId?: string }) => {
+  const addComplaint = (c: { studentId?: string; anonymous: boolean; category: ComplaintCategory; subject: string; body: string; status: Complaint["status"]; ageH: number; where?: string; reply?: string; resolution?: string; assigneeId?: string }) => {
     const studentId = c.studentId ?? pick(residents).id;
     const createdAt = now - c.ageH * HOUR;
     const messages: Complaint["messages"] = [{ at: createdAt, from: "student", text: c.body }];
     if (c.reply) messages.push({ at: createdAt + 5 * HOUR, from: "staff", author: "Mrs. Efua Danquah", text: c.reply });
     if (c.resolution) messages.push({ at: createdAt + 30 * HOUR, from: "staff", author: "Dr. Kwesi Ampofo", text: c.resolution });
     complaints.push({
-      id: `cp${cseq}`, code: `CP-${String(cseq++).padStart(4, "0")}`, studentId, anonymous: c.anonymous, category: c.category, subject: c.subject, blockId: c.anonymous ? undefined : blockOf(studentId),
+      id: `cp${cseq}`, code: `CP-${String(cseq++).padStart(4, "0")}`, studentId, anonymous: c.anonymous, category: c.category, subject: c.subject, blockId: c.anonymous ? undefined : blockOf(studentId), location: c.where,
       status: c.status, assigneeId: c.status === "received" ? undefined : c.assigneeId ?? "st2", createdAt, updatedAt: messages[messages.length - 1].at,
       resolvedAt: c.status === "resolved" ? createdAt + 30 * HOUR : undefined, messages,
     });
   };
-  addComplaint({ studentId: DEMO_STUDENTS.checkedIn, anonymous: true, category: "noise", subject: "Loud music next door after midnight", body: "The room next to ours plays loud music most nights until about 2 am. We have asked them to stop but it keeps happening.", status: "reviewing", ageH: 30, reply: "Thank you for telling us. The block representative will speak to the rooms on your corridor this week. Let us know here if it continues." });
-  addComplaint({ anonymous: false, category: "facilities", subject: "Very low water pressure in the mornings", body: "Between 6 and 8 am the showers on our floor barely run.", status: "received", ageH: 5 });
-  addComplaint({ anonymous: true, category: "security", subject: "Back gate left open at night", body: "The back gate has been open after midnight three times this week. Anyone can walk in.", status: "received", ageH: 9 });
-  addComplaint({ anonymous: true, category: "staff", subject: "Rude treatment at the porters' desk", body: "I was shouted at when I asked for my key on Sunday evening.", status: "reviewing", ageH: 52, reply: "We are sorry this happened. We are looking into it with the porters on duty that evening." });
+  addComplaint({ studentId: DEMO_STUDENTS.checkedIn, anonymous: true, category: "noise", subject: "Loud music next door after midnight", body: "The room next to ours plays loud music most nights until about 2 am. We have asked them to stop but it keeps happening.", status: "reviewing", ageH: 30, where: "Corridor · first floor", reply: "Thank you for telling us. The block representative will speak to the rooms on your corridor this week. Let us know here if it continues." });
+  addComplaint({ anonymous: false, category: "facilities", subject: "Very low water pressure in the mornings", body: "Between 6 and 8 am the showers on our floor barely run.", status: "received", ageH: 5, where: "Bathrooms · second floor" });
+  addComplaint({ anonymous: true, category: "security", subject: "Back gate left open at night", body: "The back gate has been open after midnight three times this week. Anyone can walk in.", status: "received", ageH: 9, where: "Gate or entrance · back gate" });
+  addComplaint({ anonymous: true, category: "staff", subject: "Rude treatment at the porters' desk", body: "I was shouted at when I asked for my key on Sunday evening.", status: "reviewing", ageH: 52, where: "Gate or entrance · porters' lodge", reply: "We are sorry this happened. We are looking into it with the porters on duty that evening." });
   addComplaint({ anonymous: false, category: "facilities", subject: "Bins on the ground floor not emptied", body: "The bins have been full for three days and it smells.", status: "resolved", ageH: 96, reply: "We have reported this to the cleaning team.", resolution: "Bins were emptied on Thursday and collection is back to daily." });
   addComplaint({ anonymous: false, category: "other", subject: "More study space during exams", body: "The common room fills up quickly. Could another room be opened for studying in the evenings?", status: "reviewing", ageH: 70, reply: "Good suggestion. We are checking which room can be opened after 6 pm.", assigneeId: "st1" });
   addComplaint({ anonymous: true, category: "roommate", subject: "Roommate's guests stay overnight", body: "My roommate's friends sleep in our room several nights a week without asking.", status: "received", ageH: 14 });
   addComplaint({ anonymous: false, category: "noise", subject: "Football in the corridor", body: "People play football in the corridor late in the evening.", status: "resolved", ageH: 160, reply: "Thanks, we will put up a notice.", resolution: "Notice sent to the block and the porters will check the corridor in the evenings." });
-  addComplaint({ anonymous: false, category: "security", subject: "Broken light by the stairs", body: "The light by the second-floor stairs has been off for a week and it is very dark at night.", status: "resolved", ageH: 120, reply: "Passed to maintenance.", resolution: "The light was replaced on Monday." });
+  addComplaint({ anonymous: false, category: "security", subject: "Broken light by the stairs", body: "The light by the second-floor stairs has been off for a week and it is very dark at night.", status: "resolved", ageH: 120, where: "Stairs · second floor", reply: "Passed to maintenance.", resolution: "The light was replaced on Monday." });
   addComplaint({ anonymous: true, category: "facilities", subject: "Wi-Fi drops every evening", body: "From about 8 pm the Wi-Fi disconnects every few minutes.", status: "received", ageH: 2 });
   state.complaints = complaints.sort((a, b) => b.updatedAt - a.updatedAt);
 }

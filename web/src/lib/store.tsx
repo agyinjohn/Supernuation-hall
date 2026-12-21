@@ -1053,7 +1053,7 @@ function makeActions(update: (fn: (d: HallState) => void) => void, get: () => Ha
     },
 
     /* ---------- Complaints (VA-12) ---------- */
-    submitComplaint(input: { category: ComplaintCategory; subject: string; body: string; anonymous: boolean }): Result {
+    submitComplaint(input: { category: ComplaintCategory; subject: string; body: string; anonymous: boolean; location?: string }): Result {
       const s = get();
       const ix = buildIndexes(s, Date.now());
       const me = ix.studentById.get(s.studentSession ?? "");
@@ -1068,7 +1068,7 @@ function makeActions(update: (fn: (d: HallState) => void) => void, get: () => Ha
         d.complaints.unshift({
           id: `cp-${now}`, code, studentId: me.id, anonymous: input.anonymous, category: input.category, subject: input.subject.trim(),
           // No block on anonymous reports: in a small block it could identify the student.
-          blockId: input.anonymous ? undefined : ix.groupByStudent.get(me.id)?.roomId?.[0], status: "received", createdAt: now, updatedAt: now,
+          blockId: input.anonymous ? undefined : ix.groupByStudent.get(me.id)?.roomId?.[0], location: input.location?.trim().slice(0, 120) || undefined, status: "received", createdAt: now, updatedAt: now,
           messages: [{ at: now, from: "student", text: input.body.trim() }],
         });
       });
