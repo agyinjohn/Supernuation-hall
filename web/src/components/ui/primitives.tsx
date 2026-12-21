@@ -23,11 +23,6 @@ const sizeCls: Record<Size, string> = {
   lg: "h-12 px-5 text-base gap-2",
 };
 
-/** Button looks for links (next/link) that act as buttons. */
-export function buttonClass(variant: Variant = "primary", size: Size = "md", className?: string) {
-  return cx("inline-flex shrink-0 items-center justify-center rounded-lg font-medium transition-colors", variantCls[variant], sizeCls[size], className);
-}
-
 export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   variant?: Variant;
   size?: Size;
