@@ -1,12 +1,11 @@
 "use client";
 
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import { ArrowLeft, MessageSquareText } from "lucide-react";
-import { Crest } from "@/components/crest";
+import { ArrowLeft, BedDouble, CreditCard, MessageSquareText, UsersRound } from "lucide-react";
+import { AuthHeading, AuthLayout, DemoAccounts } from "@/components/auth-layout";
 import { OtpInput } from "@/components/otp-input";
-import { Button, Field, Input, cx } from "@/components/ui/primitives";
+import { Button, Field, Input } from "@/components/ui/primitives";
 import { DEMO_STUDENTS } from "@/lib/seed";
 import { useStore } from "@/lib/store";
 
@@ -67,80 +66,62 @@ export default function StudentLogin() {
   const masked = phone.replace(/\D/g, "").replace(/^(\d{3})\d+(\d{2})$/, "$1 ••• ••$2");
 
   return (
-    <div className="min-h-dvh">
-      <div className="bg-primary px-5 pb-20 pt-10 text-white">
-        <Link href="/" className="mx-auto flex max-w-md flex-col items-center text-center">
-          <Crest className="size-14" />
-          <p className="mt-3 text-lg font-semibold tracking-tight">Superannuation Hall</p>
-          <p className="text-sm text-white/70">Student room allocation</p>
-        </Link>
-      </div>
-      <div className="mx-auto -mt-12 max-w-md px-4 pb-10">
-      <div className="rounded-2xl border border-border bg-surface p-5 shadow-[0_8px_24px_-12px_rgba(16,32,24,0.18)] sm:p-6">
-
+    <AuthLayout
+      heading="Your room for next year starts here."
+      intro="Sign in once with your student ID. Everything else happens in the app."
+      points={POINTS}
+      switchTo={{ prompt: "Hall staff?", label: "Staff sign in", href: "/login" }}
+    >
       {step === "details" ? (
-        <form onSubmit={sendCode} noValidate className="space-y-4">
-          <div>
-            <h1 className="text-xl font-semibold tracking-tight">Sign in or register</h1>
-            <p className="mt-1 text-sm text-text-secondary">Use your student ID and the phone number on your university record. We&apos;ll text you a code.</p>
+        <form onSubmit={sendCode} noValidate>
+          <AuthHeading title="Sign in or register" text="Use your student ID and the phone number on your university record. We'll text you a code." />
+          <div className="space-y-4">
+            <Field label="Student ID">
+              {(id) => <Input id={id} inputMode="numeric" autoComplete="username" value={studentId} onChange={(e) => { setStudentId(e.target.value); setError(null); }} placeholder="8 digits, e.g. 10900001" maxLength={8} className="h-11" />}
+            </Field>
+            <Field label="Phone number">
+              {(id) => <Input id={id} type="tel" autoComplete="tel" value={phone} onChange={(e) => { setPhone(e.target.value); setError(null); }} placeholder="024 000 0000" className="h-11" />}
+            </Field>
+            {error && <p role="alert" className="rounded-lg bg-danger-soft px-3 py-2 text-sm text-danger">{error}</p>}
+            <Button type="submit" size="lg" className="w-full" loading={busy}>
+              {firstTime ? "Register and send code" : "Send code"}
+            </Button>
+            <p className="text-center text-xs text-text-secondary">First time here? The same form registers you.</p>
           </div>
-          <Field label="Student ID">
-            {(id) => <Input id={id} inputMode="numeric" autoComplete="username" value={studentId} onChange={(e) => { setStudentId(e.target.value); setError(null); }} placeholder="e.g. 10900001" maxLength={8} />}
-          </Field>
-          <Field label="Phone number">
-            {(id) => <Input id={id} type="tel" autoComplete="tel" value={phone} onChange={(e) => { setPhone(e.target.value); setError(null); }} placeholder="024 000 0000" />}
-          </Field>
-          {error && <p role="alert" className="rounded-lg bg-danger-soft px-3 py-2 text-sm text-danger">{error}</p>}
-          <Button type="submit" size="lg" className="w-full" loading={busy}>
-            {firstTime ? "Register and send code" : "Send code"}
-          </Button>
-
-          <div className="rounded-xl bg-background p-3">
-            <p className="text-xs font-semibold">Demo students</p>
-            <p className="mt-0.5 text-xs text-text-secondary">Tap one to fill in the details. Code: {DEMO_CODE}</p>
-            <div className="mt-2 flex flex-wrap gap-1.5">
-              {DEMOS.map((d) => (
-                <button
-                  key={d.id}
-                  type="button"
-                  onClick={() => { const s = ix.studentById.get(d.id)!; setStudentId(s.id); setPhone(s.phone); setError(null); }}
-                  className={cx(
-                    "rounded-full border px-2.5 py-1 text-xs transition-colors",
-                    studentId === d.id ? "border-primary bg-primary-soft text-primary" : "border-border bg-surface text-text-secondary hover:border-border-strong hover:text-text",
-                  )}
-                >
-                  <span className="font-medium">{ix.studentById.get(d.id)?.name.split(" ")[0]}</span> · {d.label}
-                </button>
-              ))}
-            </div>
-          </div>
+          <DemoAccounts
+            hint={`Pick a student to fill in the form. Code ${DEMO_CODE}.`}
+            items={DEMOS.map((d) => ({ key: d.id, name: ix.studentById.get(d.id)?.name ?? d.id, detail: d.label }))}
+            selected={studentId}
+            onPick={(id) => { const s = ix.studentById.get(id)!; setStudentId(s.id); setPhone(s.phone); setError(null); }}
+          />
         </form>
       ) : (
-        <form onSubmit={verify} className="space-y-5">
-          <button type="button" onClick={() => { setStep("details"); setCode(""); setError(null); }} className="inline-flex items-center gap-1 text-xs text-text-secondary hover:text-text">
-            <ArrowLeft className="size-3.5" /> Change details
+        <form onSubmit={verify}>
+          <button type="button" onClick={() => { setStep("details"); setCode(""); setError(null); }} className="mb-6 inline-flex items-center gap-1.5 text-sm text-text-secondary hover:text-text">
+            <ArrowLeft className="size-4" aria-hidden /> Change details
           </button>
-          <div>
-            <span className="mb-3 grid size-10 place-items-center rounded-full bg-primary-soft text-primary"><MessageSquareText className="size-5" aria-hidden /></span>
-            <h1 className="text-xl font-semibold tracking-tight">Enter the code we sent</h1>
-            <p className="mt-1 text-sm text-text-secondary">A 6-digit code was sent by SMS to {masked}.</p>
+          <AuthHeading icon={MessageSquareText} title="Enter the code we sent" text={`A 6-digit code was sent by SMS to ${masked}.`} />
+          <div className="space-y-5">
+            <OtpInput value={code} onChange={(v) => { setCode(v); setError(null); }} invalid={!!error} autoFocus />
+            {error && <p role="alert" className="text-sm text-danger">{error}</p>}
+            <Button type="submit" size="lg" className="w-full" disabled={code.length < 6}>Verify</Button>
+            <p className="text-center text-sm text-text-secondary">
+              {resendIn > 0 ? (
+                <>Resend code in 0:{String(resendIn).padStart(2, "0")}</>
+              ) : (
+                <button type="button" className="font-medium text-primary hover:underline" onClick={() => setResendIn(30)}>Resend code</button>
+              )}
+            </p>
+            <p className="text-center text-xs text-text-muted">Demo code: {DEMO_CODE}</p>
           </div>
-          <OtpInput value={code} onChange={(v) => { setCode(v); setError(null); }} invalid={!!error} autoFocus />
-          {error && <p role="alert" className="text-sm text-danger">{error}</p>}
-          <Button type="submit" size="lg" className="w-full" disabled={code.length < 6}>Verify</Button>
-          <p className="text-center text-sm text-text-secondary">
-            {resendIn > 0 ? (
-              <>Resend code in 0:{String(resendIn).padStart(2, "0")}</>
-            ) : (
-              <button type="button" className="font-medium text-primary hover:underline" onClick={() => setResendIn(30)}>Resend code</button>
-            )}
-          </p>
-          <p className="text-center text-xs text-text-muted">Demo code: {DEMO_CODE}</p>
         </form>
       )}
-      </div>
-      <p className="mt-6 text-center text-xs text-text-muted">Staff? <Link href="/login" className="font-medium text-primary hover:underline">Sign in to the admin portal</Link></p>
-      </div>
-    </div>
+    </AuthLayout>
   );
 }
+
+const POINTS = [
+  { icon: UsersRound, title: "Pick your roommates", text: "Form a group and invite friends with a code." },
+  { icon: BedDouble, title: "Choose your room", text: "See free rooms in your block and hold one for your group." },
+  { icon: CreditCard, title: "Pay in the app", text: "Your bed is secured the moment payment is confirmed." },
+];
